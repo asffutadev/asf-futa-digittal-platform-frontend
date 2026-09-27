@@ -59,12 +59,8 @@ export default function NavigationDrawer({
 
   if (!isOpen) return null;
 
-  const hasAdminAccess = Boolean(
-    currentUser && (
-      resolveUserAdminRoles(currentUser).length > 0 ||
-      (Array.isArray(currentUser.roles) && currentUser.roles.some(r => isAuthorizedAdminRole(r)))
-    )
-  );
+  const resolvedAdminRoles = resolveUserAdminRoles(currentUser);
+  const hasAdminAccess = resolvedAdminRoles.length > 0;
 
   const handleNavClick = (path: string) => {
     navigate(path);
@@ -239,7 +235,7 @@ export default function NavigationDrawer({
                   <div className="flex items-center gap-2.5 min-w-0">
                     <ShieldCheck className="w-4.5 h-4.5 text-amber-300 shrink-0" />
                     <div className="min-w-0">
-                      <div className="text-xs font-bold text-white truncate">Admin Workspace</div>
+                      <div className="text-xs font-bold text-white truncate">Admin Dashboard</div>
                       <div className="text-[10px] text-white/80 font-medium truncate">
                         {currentUser?.role || 'Executive Authority'}
                       </div>

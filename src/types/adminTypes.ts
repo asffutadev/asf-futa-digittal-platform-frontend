@@ -124,6 +124,32 @@ export const VALID_ADMIN_ROLES: AdminRole[] = [
   'Technical Administrator'
 ];
 
+export type BackendDashboardId = 'president' | 'vice-president' | 'publicity';
+
+/**
+ * Maps the confirmed backend dashboard IDs from `/api/auth/me` (`dashboards`)
+ * to the frontend AdminRole workspace representation.
+ *
+ * Confirmed backend dashboard IDs:
+ * - "president" -> "President / Executive"
+ * - "vice-president" -> "VP / FS Coordinator"
+ * - "publicity" -> "Publicity Coordinator"
+ */
+export function mapDashboardIdToAdminRole(dashboardId: string | null | undefined): AdminRole | null {
+  if (!dashboardId || typeof dashboardId !== 'string') return null;
+  const lower = dashboardId.trim().toLowerCase();
+  if (lower === 'president') {
+    return 'President / Executive';
+  }
+  if (lower === 'vice-president') {
+    return 'VP / FS Coordinator';
+  }
+  if (lower === 'publicity') {
+    return 'Publicity Coordinator';
+  }
+  return null;
+}
+
 export function normalizeAdminRole(roleOrOffice: string | null | undefined): AdminRole | null {
   if (!roleOrOffice || typeof roleOrOffice !== 'string') return null;
   const trimmed = roleOrOffice.trim();
@@ -133,27 +159,28 @@ export function normalizeAdminRole(roleOrOffice: string | null | undefined): Adm
     return trimmed as AdminRole;
   }
 
+  const byDashboardId = mapDashboardIdToAdminRole(trimmed);
+  if (byDashboardId) {
+    return byDashboardId;
+  }
+
   const lower = trimmed.toLowerCase();
-  if (
-    lower === 'president' ||
-    lower === 'president / executive' ||
-    lower === 'president_dashboard'
-  ) {
+  if (lower === 'president' || lower === 'president / executive') {
     return 'President / Executive';
   }
   if (
     lower === 'vice president' ||
+    lower === 'vice-president' ||
     lower === 'vp / fs coordinator' ||
-    lower === 'foundational school coordinator' ||
-    lower === 'fs_dashboard'
+    lower === 'foundational school coordinator'
   ) {
     return 'VP / FS Coordinator';
   }
   if (
+    lower === 'publicity' ||
     lower === 'public relation officer (pro)/publicity coordinator' ||
     lower === 'public relations officer' ||
-    lower === 'publicity coordinator' ||
-    lower === 'publicity_dashboard'
+    lower === 'publicity coordinator'
   ) {
     return 'Publicity Coordinator';
   }
@@ -161,8 +188,7 @@ export function normalizeAdminRole(roleOrOffice: string | null | undefined): Adm
     lower === 'technical head' ||
     lower === 'technical administrator' ||
     lower === 'technical_head' ||
-    lower === 'technical_admin' ||
-    lower === 'technical_console'
+    lower === 'technical_admin'
   ) {
     return 'Technical Administrator';
   }
@@ -198,37 +224,47 @@ export function isAuthorizedAdminRole(role: string | null | undefined): role is 
   return normalizeAdminRole(role) !== null;
 }
 
+/**
+ * Resolves the authenticated user's authorized Admin Dashboard roles.
+ *
+ * When the authoritative `/api/auth/me` `dashboards` array is present on `user`:
+ * - Resolves dashboard access strictly from `user.dashboards` (`"president"`, `"vice-president"`, `"publicity"`).
+ * - Does NOT infer dashboard access from `roles: ["Member"]`, `executiveOffices`, or `capabilities: ["technical_head"]`.
+ *
+ * When `user.dashboards` is undefined (legacy/mock test sessions without `dashboards`):
+ * - Falls back to explicit admin roles in `user.roles` / `user.role`.
+ */
 export function resolveUserAdminRoles(user: any): AdminRole[] {
   if (!user || typeof user !== 'object') return [];
   const resolved: AdminRole[] = [];
-  const addRole = (candidate: unknown) => {
-    if (!candidate) return;
-    if (typeof candidate === 'string') {
+
+  if (Array.isArray(user.dashboards)) {
+    user.dashboards.forEach((entry: unknown) => {
+      const rawId =
+        typeof entry === 'string'
+          ? entry
+          : entry && typeof entry === 'object'
+          ? String((entry as any).id || (entry as any).dashboard || (entry as any).name || '')
+          : '';
+      const mapped = mapDashboardIdToAdminRole(rawId);
+      if (mapped && !resolved.includes(mapped)) {
+        resolved.push(mapped);
+      }
+    });
+  } else {
+    const addLegacyRole = (candidate: unknown) => {
+      if (typeof candidate !== 'string') return;
       const norm = normalizeAdminRole(candidate);
       if (norm && !resolved.includes(norm)) {
         resolved.push(norm);
       }
-    } else if (typeof candidate === 'object') {
-      const obj = candidate as Record<string, any>;
-      const rawName = obj.name || obj.officeName || obj.title || obj.id || obj.officeId || obj.dashboardId || obj.capabilityId;
-      if (typeof rawName === 'string') {
-        const norm = normalizeAdminRole(rawName);
-        if (norm && !resolved.includes(norm)) {
-          resolved.push(norm);
-        }
-      }
-    }
-  };
+    };
 
-  if (Array.isArray(user.roles)) user.roles.forEach(addRole);
-  if (Array.isArray(user.executiveOffices)) user.executiveOffices.forEach(addRole);
-  if (Array.isArray(user.dashboards)) user.dashboards.forEach(addRole);
-  if (Array.isArray(user.dashboardGrants)) user.dashboardGrants.forEach(addRole);
-  if (Array.isArray(user.capabilities)) user.capabilities.forEach(addRole);
-  if (typeof user.office === 'string') addRole(user.office);
-  if (typeof user.role === 'string') addRole(user.role);
+    if (Array.isArray(user.roles)) user.roles.forEach(addLegacyRole);
+    if (typeof user.role === 'string') addLegacyRole(user.role);
+  }
 
-  // If the user holds President authority, ensure 'President / Executive' is first
+  // If the user holds President dashboard access, ensure 'President / Executive' is first
   const presIdx = resolved.indexOf('President / Executive');
   if (presIdx > 0) {
     resolved.splice(presIdx, 1);

@@ -138,9 +138,9 @@ export const AdminHandover: React.FC = () => {
   const handleDownloadTemplate = () => {
     const sampleRows = [
       'memberId,officeId',
-      'member-uuid-1,President',
-      'member-uuid-2,Vice President',
-      'member-uuid-3,General Secretary',
+      '00000000-0000-0000-0000-000000000001,00000000-0000-0000-0000-000000000101',
+      '00000000-0000-0000-0000-000000000002,00000000-0000-0000-0000-000000000102',
+      '00000000-0000-0000-0000-000000000003,00000000-0000-0000-0000-000000000103',
     ].join('\n');
 
     const blob = new Blob([sampleRows], { type: 'text/csv;charset=utf-8;' });
@@ -484,7 +484,7 @@ export const AdminHandover: React.FC = () => {
               </span>
             </div>
             <p className="text-xs text-stone-600 mb-4">
-              The backend validates every row against canonical executive offices and active fellowship members. Invalid CSV data is never silently repaired on the frontend.
+              The required CSV header is strictly <code className="font-mono font-bold text-[#1C1917]">memberId,officeId</code> where <code className="font-mono font-bold text-[#1C1917]">memberId</code> is the fellowship member&apos;s UUID and <code className="font-mono font-bold text-[#1C1917]">officeId</code> is the executive office UUID. Invalid CSV data is never silently repaired on the frontend.
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2">
               {CANONICAL_EXECUTIVE_OFFICES.map((office) => (
@@ -655,7 +655,7 @@ export const AdminHandover: React.FC = () => {
                         Click to select CSV file
                       </p>
                       <p className="text-xs text-stone-500 mt-1">
-                        Strict header contract: <span className="font-mono">memberId,officeId</span>
+                        Header must be <span className="font-mono font-semibold text-[#1C1917]">memberId,officeId</span> (<span className="font-mono">memberId</span> = member UUID, <span className="font-mono">officeId</span> = executive office UUID)
                       </p>
                     </div>
                   )}
@@ -680,7 +680,7 @@ export const AdminHandover: React.FC = () => {
                       setSelectedFile(null);
                     }
                   }}
-                  placeholder={'memberId,officeId\nmem-uuid-01,President\nmem-uuid-02,Vice President'}
+                  placeholder={'memberId,officeId\n00000000-0000-0000-0000-000000000001,00000000-0000-0000-0000-000000000101\n00000000-0000-0000-0000-000000000002,00000000-0000-0000-0000-000000000102'}
                   className="w-full px-4 py-3 rounded-xl border border-stone-200 font-mono text-xs text-stone-800 focus:outline-none focus:border-[#1C1917]"
                   id="handover-csv-textarea"
                 />
@@ -773,7 +773,7 @@ export const AdminHandover: React.FC = () => {
               <li className="flex items-start gap-2">
                 <Check size={14} className="text-emerald-400 shrink-0 mt-0.5" />
                 <span>
-                  <strong>Strict CSV Validation:</strong> Backend validates <code className="text-amber-300 font-mono">memberId,officeId</code> rows, checking member eligibility, canonical offices, and duplicate assignments.
+                  <strong>Strict CSV Contract (<code className="text-amber-300 font-mono">memberId,officeId</code>):</strong> Header must be <code className="text-amber-300 font-mono">memberId,officeId</code> where each row provides <code className="text-amber-300 font-mono">memberId</code> (fellowship user&apos;s UUID) and <code className="text-amber-300 font-mono">officeId</code> (executive office UUID).
                 </span>
               </li>
               <li className="flex items-start gap-2">

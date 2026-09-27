@@ -127,6 +127,10 @@ export const AdminLayout: React.FC = () => {
     }
   });
 
+  const [isVerifyingSession, setIsVerifyingSession] = useState<boolean>(() => {
+    return !APP_CONFIG.features.useMockServices;
+  });
+
   // Validate session against authoritative backend when mock services are disabled
   useEffect(() => {
     let isMounted = true;
@@ -142,7 +146,14 @@ export const AdminLayout: React.FC = () => {
         })
         .catch(() => {
           // Network or transient error keeps cached session as handled by getMe()
+        })
+        .finally(() => {
+          if (isMounted) {
+            setIsVerifyingSession(false);
+          }
         });
+    } else {
+      setIsVerifyingSession(false);
     }
     return () => {
       isMounted = false;
@@ -193,18 +204,6 @@ export const AdminLayout: React.FC = () => {
     : authorizedUserAdminRoles.length > 0;
 
   const isActiveRoleAuthorized = isAuthorizedAdminRole(activeRole);
-
-  // If unauthenticated (no userSession and no dev simulation), redirect to login
-  if (!userSession && !simulatedRole) {
-    return <Navigate to="/login" replace />;
-  }
-
-  // If user session has no authorized admin roles, OR if activeRole is not an authorized admin role:
-  // IMMEDIATELY RETURN TO MEMBER APP (DO NOT RENDER ADMIN PORTAL)
-  if (!hasAnyAdminRole || !isActiveRoleAuthorized) {
-    return <Navigate to="/home" replace />;
-  }
-
 
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
 
@@ -326,7 +325,12 @@ export const AdminLayout: React.FC = () => {
 
   // When connected to the backend for non-President admin roles that use /api/members
   useEffect(() => {
-    if (!APP_CONFIG.features.useMockServices && activeRole !== 'President / Executive') {
+    if (
+      !APP_CONFIG.features.useMockServices &&
+      !isVerifyingSession &&
+      hasAnyAdminRole &&
+      activeRole !== 'President / Executive'
+    ) {
       membersService.getMembers({ limit: 100 })
         .then(result => {
           const memberList = result?.data || (result as any)?.members;
@@ -753,6 +757,25 @@ export const AdminLayout: React.FC = () => {
     updateSystemConfig,
     executeRoleAssignment
   };
+
+  if (isVerifyingSession && (!userSession || !hasAnyAdminRole) && !simulatedRole) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#FDFBF9]" id="admin-verifying-session">
+        <div className="w-8 h-8 border-2 border-[#5B0617] border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  // If unauthenticated (no userSession and no dev simulation), redirect to login
+  if (!userSession && !simulatedRole) {
+    return <Navigate to="/login" replace />;
+  }
+
+  // If user session has no authorized admin roles, OR if activeRole is not an authorized admin role:
+  // IMMEDIATELY RETURN TO MEMBER APP (DO NOT RENDER ADMIN PORTAL)
+  if (!hasAnyAdminRole || !isActiveRoleAuthorized) {
+    return <Navigate to="/home" replace />;
+  }
 
   return (
     <div className="min-h-screen bg-[#FDFBF9] text-[#18181B] flex flex-col font-sans" id="asf-admin-app-root">

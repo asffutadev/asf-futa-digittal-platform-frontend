@@ -29,10 +29,13 @@ import {
 import { PRESIDENT_NAV_ITEMS } from '../../components/admin/AdminSidebar';
 import { normalizeAdminRole, resolveUserAdminRoles } from '../../types/adminTypes';
 import { authService } from '../auth/auth.service';
+import { APP_CONFIG } from '../../config/app.config';
 
 describe('President Portal Services & Role Boundaries', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    localStorage.clear();
+    APP_CONFIG.features.useMockServices = false;
   });
 
   describe('presidentService.getRoster (GET /api/president/roster)', () => {
@@ -284,8 +287,8 @@ describe('President Portal Services & Role Boundaries', () => {
           status: 'Validated',
           assignments: [
             {
-              memberId: 'mem-101',
-              officeId: 'President',
+              memberId: '00000000-0000-0000-0000-000000000001',
+              officeId: '00000000-0000-0000-0000-000000000101',
               memberName: 'John Doe',
               officeName: 'President',
               department: 'Computer Science',
@@ -295,7 +298,8 @@ describe('President Portal Services & Role Boundaries', () => {
         },
       } as any);
 
-      const csvContent = 'memberId,officeId\nmem-101,President';
+      const csvContent =
+        'memberId,officeId\n00000000-0000-0000-0000-000000000001,00000000-0000-0000-0000-000000000101';
       const result = await handoverService.uploadHandover(csvContent);
 
       expect(postSpy).toHaveBeenCalledWith('/president/handovers', {
@@ -304,7 +308,8 @@ describe('President Portal Services & Role Boundaries', () => {
       expect(result.id).toBe('ho-2026-01');
       expect(isHandoverValidated(result.status)).toBe(true);
       expect(result.assignments).toHaveLength(1);
-      expect(result.assignments[0].officeId).toBe('President');
+      expect(result.assignments[0].memberId).toBe('00000000-0000-0000-0000-000000000001');
+      expect(result.assignments[0].officeId).toBe('00000000-0000-0000-0000-000000000101');
       expect(result.validationErrors).toHaveLength(0);
     });
 
@@ -412,32 +417,122 @@ describe('President Portal Services & Role Boundaries', () => {
       ]);
     });
 
-    it('normalizes canonical backend role and office identifiers without conflating Technical Head with President', () => {
-      expect(normalizeAdminRole('President')).toBe('President / Executive');
-      expect(normalizeAdminRole('president_dashboard')).toBe('President / Executive');
-      expect(normalizeAdminRole('Vice President')).toBe('VP / FS Coordinator');
-      expect(normalizeAdminRole('Public Relation Officer (PRO)/Publicity Coordinator')).toBe(
-        'Publicity Coordinator'
-      );
+    it('normalizes canonical backend dashboard IDs (president, vice-president, publicity) without conflating Technical Head or ordinary Member with President', () => {
+      expect(normalizeAdminRole('president')).toBe('President / Executive');
+      expect(normalizeAdminRole('President / Executive')).toBe('President / Executive');
+      expect(normalizeAdminRole('vice-president')).toBe('VP / FS Coordinator');
+      expect(normalizeAdminRole('publicity')).toBe('Publicity Coordinator');
       expect(normalizeAdminRole('Technical Head')).toBe('Technical Administrator');
       expect(normalizeAdminRole('technical_head')).toBe('Technical Administrator');
       expect(normalizeAdminRole('Member')).toBeNull();
 
       const presidentSession = authService.normalizeUser({
-        id: 'usr-pres-1',
-        name: 'Bro. President',
-        email: 'president@asf-futa.org',
-        department: 'Computer Science',
-        departmentId: 'dept-csc',
-        academicLevel: '500L',
-        roles: ['President', 'Member'],
-        executiveOffices: [{ id: 'off-1', name: 'President' }],
-        dashboards: ['president_dashboard'],
+        id: 'd8335d9f-6968-42d8-a8dc-9ecade733bf9',
+        name: 'President Test Account',
+        email: 'president-test@example.com',
+        department: null,
+        departmentId: 'computer-science',
+        gender: 'Male',
+        academicLevel: '400 Level',
+        accountStatus: 'Active',
+        roles: ['Member'],
+        executiveOffices: [{ id: 'president', name: 'President' }],
+        dashboards: ['president'],
+        capabilities: [],
       });
 
-      expect(presidentSession.roles).toContain('President / Executive');
+      expect(presidentSession.roles).toEqual(['Member']);
+      expect(presidentSession.executiveOffices).toEqual([{ id: 'president', name: 'President' }]);
+      expect(presidentSession.dashboards).toEqual(['president']);
+      expect(presidentSession.capabilities).toEqual([]);
       expect(presidentSession.role).toBe('President / Executive');
       expect(resolveUserAdminRoles(presidentSession)).toEqual(['President / Executive']);
+    });
+
+    it('resolves President dashboard access directly from /api/auth/me (dashboards: ["president"]) without probing /api/president/analytics', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          success: true,
+          data: {
+            id: 'd8335d9f-6968-42d8-a8dc-9ecade733bf9',
+            email: 'president-test@example.com',
+            name: 'President Test Account',
+            department: null,
+            departmentId: 'computer-science',
+            gender: 'Male',
+            academicLevel: '400 Level',
+            accountStatus: 'Active',
+            roles: ['Member'],
+            executiveOffices: [{ id: 'president', name: 'President' }],
+            dashboards: ['president'],
+            capabilities: [],
+          },
+          message: 'Operation completed successfully',
+        }),
+      } as Response);
+
+      const user = await authService.getMe();
+
+      // Must call ONLY /api/auth/me (1 call total; NO /api/president/analytics discovery probe)
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(fetchSpy).toHaveBeenCalledWith(
+        expect.stringContaining('/auth/me'),
+        expect.objectContaining({ credentials: 'include' })
+      );
+
+      expect(user).not.toBeNull();
+      expect(user?.id).toBe('d8335d9f-6968-42d8-a8dc-9ecade733bf9');
+      expect(user?.roles).toEqual(['Member']);
+      expect(user?.executiveOffices).toEqual([{ id: 'president', name: 'President' }]);
+      expect(user?.dashboards).toEqual(['president']);
+      expect(user?.capabilities).toEqual([]);
+      expect(user?.role).toBe('President / Executive');
+      expect(resolveUserAdminRoles(user)).toEqual(['President / Executive']);
+    });
+
+    it('does NOT grant Admin Dashboard access to an ordinary member (dashboards: []) or a Technical Head without dashboard access (dashboards: [], capabilities: ["technical_head"])', async () => {
+      const ordinaryMember = authService.normalizeUser({
+        id: 'b85fefcf-27e3-4e79-be60-0c5f1317b7a7',
+        email: 'ordinary-member@example.com',
+        name: 'Ordinary Member',
+        department: null,
+        departmentId: 'computer-science',
+        gender: 'Male',
+        academicLevel: '200 Level',
+        accountStatus: 'Active',
+        roles: ['Member'],
+        executiveOffices: [],
+        dashboards: [],
+        capabilities: [],
+      });
+
+      expect(ordinaryMember.roles).toEqual(['Member']);
+      expect(ordinaryMember.dashboards).toEqual([]);
+      expect(ordinaryMember.role).toBe('Member');
+      expect(resolveUserAdminRoles(ordinaryMember)).toEqual([]);
+
+      const techHeadOnly = authService.normalizeUser({
+        id: 'tech-head-001',
+        email: 'tech-head@example.com',
+        name: 'Technical Head Member',
+        department: null,
+        departmentId: 'computer-science',
+        gender: 'Male',
+        academicLevel: '400 Level',
+        accountStatus: 'Active',
+        roles: ['Member'],
+        executiveOffices: [],
+        dashboards: [],
+        capabilities: ['technical_head'],
+      });
+
+      expect(techHeadOnly.roles).toEqual(['Member']);
+      expect(techHeadOnly.dashboards).toEqual([]);
+      expect(techHeadOnly.capabilities).toEqual(['technical_head']);
+      expect(techHeadOnly.role).toBe('Member');
+      expect(resolveUserAdminRoles(techHeadOnly)).toEqual([]);
     });
   });
 });

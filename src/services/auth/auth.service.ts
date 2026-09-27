@@ -64,19 +64,36 @@ class AuthService {
       ? rawUser.roles.map((r: any) => (typeof r === 'string' ? r : String(r?.name || r?.id || '')))
       : (rawUser?.role ? [String(rawUser.role)] : ['Member']);
 
-    const resolvedAdminRoles = resolveUserAdminRoles(rawUser);
-    const roles: string[] = Array.from(
-      new Set([
-        ...resolvedAdminRoles,
-        ...rawRoles.map(r => normalizeAdminRole(r) || r),
-        ...rawRoles,
-      ])
-    ).filter(Boolean);
+    const roles: string[] = Array.from(new Set(rawRoles)).filter(Boolean);
     if (roles.length === 0) {
       roles.push('Member');
     }
 
-    // For presentation-only legacy badge display, prioritize administrative role if present
+    const executiveOffices = Array.isArray(rawUser?.executiveOffices)
+      ? rawUser.executiveOffices
+      : undefined;
+
+    const dashboards: string[] | undefined = Array.isArray(rawUser?.dashboards)
+      ? rawUser.dashboards
+          .map((d: any) => (typeof d === 'string' ? d.trim() : String(d?.id || d?.name || '').trim()))
+          .filter(Boolean)
+      : undefined;
+
+    const capabilities: string[] | undefined = Array.isArray(rawUser?.capabilities)
+      ? rawUser.capabilities
+          .map((c: any) => (typeof c === 'string' ? c.trim() : String(c?.id || c?.name || '').trim()))
+          .filter(Boolean)
+      : undefined;
+
+    const resolvedAdminRoles = resolveUserAdminRoles({
+      ...rawUser,
+      roles,
+      executiveOffices,
+      dashboards,
+      capabilities,
+    });
+
+    // For presentation-only legacy badge display, prioritize resolved dashboard role if present
     const presentationRole = (
       resolvedAdminRoles[0] ||
       roles.find(r => isAuthorizedAdminRole(r)) ||
@@ -106,13 +123,9 @@ class AuthService {
       avatarUrl: rawUser?.avatarUrl,
       roles,
       role: presentationRole,
-      executiveOffices: Array.isArray(rawUser?.executiveOffices) ? rawUser.executiveOffices : undefined,
-      dashboards: Array.isArray(rawUser?.dashboards)
-        ? rawUser.dashboards
-        : Array.isArray(rawUser?.dashboardGrants)
-        ? rawUser.dashboardGrants
-        : undefined,
-      capabilities: Array.isArray(rawUser?.capabilities) ? rawUser.capabilities : undefined,
+      executiveOffices,
+      dashboards,
+      capabilities,
       programDurationYears: rawUser?.programDurationYears,
       isAlumni: membershipStatus === 'Alumni' || academicLevel === 'Alumni',
     };
@@ -296,6 +309,25 @@ class AuthService {
 
       const data = await response.json();
       const rawUser = data?.data?.user || data?.data || data?.user || data;
+
+      // If /api/auth/login response does not yet include the resolved authorization fields
+      // (`dashboards`, `executiveOffices`, `capabilities`), hydrate directly from `/api/auth/me`.
+      if (
+        rawUser &&
+        !Array.isArray(rawUser.dashboards) &&
+        !Array.isArray(rawUser.executiveOffices) &&
+        !Array.isArray(rawUser.capabilities)
+      ) {
+        try {
+          const meUser = await this.getMe();
+          if (meUser) {
+            return { user: meUser, token: data.token || data?.data?.token };
+          }
+        } catch {
+          // Fallback to normalizing login response directly if /api/auth/me is unreachable
+        }
+      }
+
       const normalizedUser = this.normalizeUser(rawUser);
 
       // Session is managed via HttpOnly asf_session cookie, cached locally for offline support
@@ -545,7 +577,15 @@ class AuthService {
         if (response.ok) {
           const rawData = await response.json();
           const rawUser = rawData?.data?.user || rawData?.data || rawData?.user || rawData;
-          const user = this.normalizeUser(rawUser);
+          const cached = this.getCurrentUser();
+          const mergedRawUser = {
+            ...rawUser,
+            roles: Array.isArray(rawUser?.roles) ? rawUser.roles : (cached?.roles || ['Member']),
+            dashboards: rawUser?.dashboards ?? cached?.dashboards,
+            executiveOffices: rawUser?.executiveOffices ?? cached?.executiveOffices,
+            capabilities: rawUser?.capabilities ?? cached?.capabilities,
+          };
+          const user = this.normalizeUser(mergedRawUser);
           localStorage.setItem(APP_CONFIG.storageKeys.userSession, JSON.stringify(user));
           return user;
         }
@@ -612,7 +652,15 @@ class AuthService {
       }
       const data = await response.json();
       const rawUser = data?.data?.user || data?.data || data?.user || data;
-      const normalized = this.normalizeUser(rawUser);
+      const cached = this.getCurrentUser();
+      const mergedRawUser = {
+        ...rawUser,
+        roles: Array.isArray(rawUser?.roles) ? rawUser.roles : (cached?.roles || ['Member']),
+        dashboards: rawUser?.dashboards ?? cached?.dashboards,
+        executiveOffices: rawUser?.executiveOffices ?? cached?.executiveOffices,
+        capabilities: rawUser?.capabilities ?? cached?.capabilities,
+      };
+      const normalized = this.normalizeUser(mergedRawUser);
       localStorage.setItem(APP_CONFIG.storageKeys.userSession, JSON.stringify(normalized));
       return normalized;
     }

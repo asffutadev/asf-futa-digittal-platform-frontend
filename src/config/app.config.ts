@@ -15,7 +15,10 @@ export const APP_CONFIG = {
   },
   features: {
     enableDevSimulations: import.meta.env.VITE_ENABLE_DEV_TOOLS === 'true',
-    useMockServices: import.meta.env.VITE_USE_MOCK_SERVICES !== 'false', // Default true for unit test suites unless VITE_USE_MOCK_SERVICES=false
+    useMockServices:
+      import.meta.env.MODE === 'test'
+        ? import.meta.env.VITE_USE_MOCK_SERVICES !== 'false'
+        : import.meta.env.VITE_USE_MOCK_SERVICES === 'true',
     enableOfflineCache: true,
   },
   storageKeys: {

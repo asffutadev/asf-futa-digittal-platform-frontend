@@ -178,48 +178,26 @@ export class HandoverService {
    *
    * Strict CSV contract:
    * memberId,officeId
+   * - memberId: existing fellowship user's UUID
+   * - officeId: existing executive office UUID
    *
-   * Do NOT silently repair invalid CSV data. Pass exact raw CSV content to backend.
+   * Do NOT silently repair invalid CSV data. Pass exact raw CSV content to backend as { csv }.
    */
   async uploadHandover(input: File | string | { csv: string }): Promise<HandoverRecord> {
     let csvContent = '';
-    let originalFile: File | null = null;
 
     if (typeof input === 'string') {
       csvContent = input;
     } else if (typeof File !== 'undefined' && input instanceof File) {
-      originalFile = input;
       csvContent = await readFileAsText(input);
     } else if (input && typeof input === 'object' && 'csv' in input) {
       csvContent = input.csv;
     }
 
-    try {
-      const response = await apiClient.post<any>(API_CONFIG.endpoints.president.handovers, {
-        csv: csvContent,
-      });
-      return normalizeHandoverRecord(response?.data ?? response);
-    } catch (err: any) {
-      // If the backend route uses multipart/form-data file upload instead of JSON { csv },
-      // transparently send FormData without modifying the CSV content.
-      const isMissingMultipartFile =
-        err?.code === 'MISSING_FILE' ||
-        err?.code === 'NO_FILE' ||
-        err?.code === 'FILE_REQUIRED' ||
-        (typeof err?.message === 'string' && /no file|file is required|multipart/i.test(err.message));
-
-      if (isMissingMultipartFile) {
-        const formData = new FormData();
-        const fileToUpload =
-          originalFile ||
-          new Blob([csvContent], { type: 'text/csv' });
-        formData.append('file', fileToUpload, originalFile?.name || 'handover.csv');
-        const retryResponse = await apiClient.post<any>(API_CONFIG.endpoints.president.handovers, formData);
-        return normalizeHandoverRecord(retryResponse?.data ?? retryResponse);
-      }
-
-      throw err;
-    }
+    const response = await apiClient.post<any>(API_CONFIG.endpoints.president.handovers, {
+      csv: csvContent,
+    });
+    return normalizeHandoverRecord(response?.data ?? response);
   }
 
   /**
