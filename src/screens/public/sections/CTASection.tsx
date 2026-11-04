@@ -9,7 +9,9 @@ interface CTASectionProps {
 
 export default function CTASection({ ctaContent }: CTASectionProps = {}) {
   const { cta: fallbackCta } = useWebsiteCopy();
-  const cta = ctaContent || fallbackCta;
+  const cta = ctaContent ?? fallbackCta;
+  const headingLines = (cta?.heading ?? '').split('\n');
+  const textLines = (cta?.text ?? '').split('\n');
 
   return (
     <section className="w-full py-24 sm:py-32 bg-[#5B0617] text-white text-center relative overflow-hidden">
@@ -19,15 +21,15 @@ export default function CTASection({ ctaContent }: CTASectionProps = {}) {
       
       <div className="relative z-10 max-w-2xl mx-auto px-4 flex flex-col gap-8 items-center">
         <h2 className="font-display-reading text-4xl sm:text-5xl lg:text-6xl text-white">
-          {cta.heading.split('\n').map((line, idx) => (
+          {headingLines.map((line, idx) => (
             <React.Fragment key={idx}>
               {line}
-              {idx < cta.heading.split('\n').length - 1 && <br/>}
+              {idx < headingLines.length - 1 && <br/>}
             </React.Fragment>
           ))}
         </h2>
         <div className="font-body-reading text-lg sm:text-xl text-white/80 max-w-lg mb-4 whitespace-pre-wrap">
-          {cta.text.split('\n').map((line, idx) => (
+          {textLines.map((line, idx) => (
             <p key={idx}>{line}</p>
           ))}
         </div>
@@ -38,7 +40,7 @@ export default function CTASection({ ctaContent }: CTASectionProps = {}) {
         </div>
         
         <Link to="/portal" className="mt-4 flex items-center justify-center bg-white text-[#5B0617] font-body-md font-semibold h-[52px] px-8 rounded-xl hover:bg-[#FDFBF9] transition-colors active:scale-95 shadow-xl">
-          {cta.ctaButtonText}
+          {cta?.ctaButtonText ?? ''}
         </Link>
       </div>
     </section>

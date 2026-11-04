@@ -5,201 +5,202 @@
 
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { 
-  ArrowLeft, 
-  FileText, 
-  Download, 
-  RefreshCw, 
-  AlertCircle, 
-  CheckCircle2, 
-  ShieldAlert,
-  ExternalLink
-} from 'lucide-react';
-import { mockFSMaterials } from '../data/fsData';
-import { FSMaterialCard } from '../components/FSMaterialCard';
-import { useDevState } from '../dev/simulations/devState';
-import { OfflineBanner } from '../components/common/OfflineBanner';
+import { Lock, ArrowLeft, Eye, Download, Loader2, AlertCircle, ShieldCheck } from 'lucide-react';
 import { fsService } from '../services/fs/fs.service';
 
 interface FSMaterialsProps {
   isOfflineSimulated?: boolean;
-  isRestrictedSimulated?: boolean;
   onToggleOffline?: () => void;
+  isRestrictedSimulated?: boolean;
   onToggleRestricted?: () => void;
 }
 
 export const FSMaterials: React.FC<FSMaterialsProps> = ({
-  isOfflineSimulated: externalOffline,
-  isRestrictedSimulated: externalRestricted,
+  isOfflineSimulated = false,
+  isRestrictedSimulated = false,
 }) => {
   const navigate = useNavigate();
-  const devState = useDevState();
 
-  const isOffline = externalOffline ?? devState.isOfflineSimulated;
-  const isRestricted = externalRestricted ?? devState.isRestrictedSimulated;
+  // Official FS Manual PDF Stream State (GET /api/fs/manual)
+  const [isStreamingManual, setIsStreamingManual] = useState(false);
+  const [manualStreamError, setManualStreamError] = useState<string | null>(null);
+  const [manualPdfUrl, setManualPdfUrl] = useState<string | null>(null);
 
-  // Manual Download State
-  const [isDownloading, setIsDownloading] = useState(false);
-  const [manualError, setManualError] = useState<string | null>(null);
-  const [manualSuccess, setManualSuccess] = useState<string | null>(null);
-
-  const handleDownloadManual = async () => {
-    setIsDownloading(true);
-    setManualError(null);
-    setManualSuccess(null);
-
-    try {
-      const blob = await fsService.getManualBlob();
-      const url = URL.createObjectURL(blob);
-      
-      // Create temporary download anchor
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'ASF-Foundational-School-Manual.pdf';
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-
-      setManualSuccess('Official Foundational School manual opened/downloaded successfully.');
-      setTimeout(() => {
-        URL.revokeObjectURL(url);
-        setManualSuccess(null);
-      }, 8000);
-    } catch (err: any) {
-      if (err.statusCode === 403 || err.code === 'MANUAL_ACCESS_DENIED') {
-        setManualError('Access Denied: Only active Foundational School students and FS teachers are authorized to access the official manual.');
-      } else if (err.statusCode === 404 || err.code === 'MANUAL_NOT_FOUND') {
-        setManualError('No published manual found. Please check back when your coordinator uploads the session manual.');
-      } else {
-        setManualError(err.message || 'Unable to retrieve the Foundational School manual.');
-      }
-    } finally {
-      setIsDownloading(false);
-    }
-  };
-
-  const handleSelectMaterial = (materialId: string) => {
-    const material = mockFSMaterials.find(m => m.id === materialId);
-    if (!material) return;
-
-    if (isRestricted || material.requiresRestrictedAuth) {
+  const handleOpenOfficialManual = async () => {
+    if (isRestrictedSimulated) {
       navigate('/fs/restricted');
       return;
     }
-
-    if (isOffline && !material.isAvailableOffline) {
+    if (isOfflineSimulated) {
       navigate('/fs/offline');
       return;
     }
 
-    navigate(`/fs/materials/${materialId}`);
+    setIsStreamingManual(true);
+    setManualStreamError(null);
+    try {
+      const blob = await fsService.getManualBlob();
+      if (manualPdfUrl) {
+        URL.revokeObjectURL(manualPdfUrl);
+      }
+      const url = URL.createObjectURL(blob);
+      setManualPdfUrl(url);
+    } catch (err: any) {
+      if (err?.status === 403 || err?.code === 'MANUAL_ACCESS_DENIED') {
+        navigate('/fs/restricted');
+        return;
+      }
+      if (err?.status === 404 || err?.code === 'MANUAL_NOT_FOUND') {
+        setManualStreamError('The Fellowship School manual PDF has not been uploaded for this session yet.');
+      } else {
+        setManualStreamError(err?.message || 'Unable to stream the official Fellowship School manual.');
+      }
+    } finally {
+      setIsStreamingManual(false);
+    }
   };
 
   return (
-    <div className="flex-1 flex flex-col w-full max-w-[1140px] mx-auto px-4 md:px-8 py-6 pb-8 md:pb-12 space-y-6 select-none" id="fs-materials-screen">
-      {/* Offline Alert Banner */}
-      {isOffline && (
-        <OfflineBanner message="Offline Mode Active: Pre-bundled materials available offline." />
-      )}
-
-      {/* Top Header Bar with Back Button and Centered Title */}
-      <div className="flex items-center justify-between pb-4 border-b border-[#E4E4E7]">
-        <button
+    <div className="flex flex-col px-4 md:px-8 pt-4 pb-12 w-full max-w-5xl mx-auto select-none" id="fs-materials-screen">
+      
+      {/* Top Bar Navigation & Back */}
+      <div className="flex items-center justify-between mb-6">
+        <button 
           onClick={() => navigate('/fs')}
-          className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-[#FAF8F5] active:opacity-80 transition-colors text-[#5B0617] cursor-pointer"
-          aria-label="Back to Foundational School Home"
-          id="fs-materials-back-btn"
+          className="flex items-center gap-2 text-[#52525B] hover:text-[#18181B] text-xs font-semibold uppercase tracking-wider transition-colors py-1.5"
+          id="materials-back-to-fs-btn"
         >
-          <ArrowLeft className="w-5 h-5" />
+          <ArrowLeft className="w-4 h-4" />
+          <span>Back to Overview</span>
         </button>
 
-        <h1 className="font-semibold text-base sm:text-lg text-[#5B0617] font-serif">
-          FS Materials & Curriculum
-        </h1>
-
-        <div className="w-10 h-10"></div>
+        {isRestrictedSimulated && (
+          <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#BA1A1A]/10 text-[#BA1A1A] text-[11px] font-bold">
+            <Lock className="w-3.5 h-3.5" />
+            <span>Restricted Access Mode</span>
+          </div>
+        )}
       </div>
 
-      {/* Official Manual Download / Stream Card */}
-      <div className="bg-white rounded-2xl border border-[#E4E4E7] p-5 sm:p-6 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4" id="fs-official-manual-card">
-        <div className="flex items-start gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-[#5B0617]/10 flex items-center justify-center text-[#5B0617] shrink-0">
-            <FileText className="w-6 h-6" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] font-extrabold uppercase tracking-widest text-[#5B0617]">
-                AUTHENTICATED ACCESS
-              </span>
-              <span className="text-[10px] bg-purple-50 text-purple-700 px-2 py-0.5 rounded-full font-bold">
-                Active Enrollees & Teachers
-              </span>
+      {/* Screen Title & Description */}
+      <div className="mb-8">
+        <span className="text-[10px] font-bold uppercase tracking-widest text-[#5B0617] bg-[#5B0617]/10 px-2.5 py-1 rounded-md inline-block mb-2">
+          FELLOWSHIP SCHOOL
+        </span>
+        <h1 className="font-bold text-2xl sm:text-3xl text-[#18181B] font-serif mb-1">
+          Official Study Manual
+        </h1>
+        <p className="text-xs sm:text-sm text-[#52525B] max-w-xl font-sans leading-relaxed">
+          Access the official Fellowship School PDF manual streamed from the server for currently active students and assigned teachers.
+        </p>
+      </div>
+
+      {/* Official Global FS Manual PDF Stream Banner (GET /api/fs/manual) */}
+      <div className="mb-8 bg-gradient-to-r from-[#5B0617] to-[#7A1F2B] rounded-2xl p-5 sm:p-6 text-white shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4" id="fs-official-pdf-banner">
+        <div className="space-y-1">
+          <span className="inline-block text-[10px] font-extrabold uppercase tracking-widest bg-white/15 px-2.5 py-0.5 rounded text-[#FEBE56]">
+            OFFICIAL CURRICULUM PDF
+          </span>
+          <h2 className="text-base sm:text-lg font-serif font-bold">
+            Fellowship School Complete Manual (PDF)
+          </h2>
+          <p className="text-xs text-white/80 max-w-xl leading-relaxed">
+            Stream or download the complete official Fellowship School PDF manual directly from the server. Available to currently active FS students and FS teachers.
+          </p>
+          {manualStreamError && (
+            <div role="alert" className="mt-2 flex items-center gap-2 text-xs bg-rose-950/60 border border-rose-400/30 text-rose-100 px-3 py-2 rounded-xl">
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-300" />
+              <span>{manualStreamError}</span>
             </div>
-            <h2 className="text-base sm:text-lg font-serif font-bold text-[#18181B] mt-0.5">
-              Official Foundational School Manual (PDF)
-            </h2>
-            <p className="text-xs text-[#52525B] mt-0.5 leading-relaxed">
-              Download the complete, authoritative discipleship curriculum textbook published by the leadership.
-            </p>
-          </div>
+          )}
         </div>
 
         <button
-          type="button"
-          disabled={isDownloading}
-          onClick={handleDownloadManual}
-          className="w-full md:w-auto flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#5B0617] hover:bg-[#7A1F2B] text-white text-xs font-bold transition-all shadow-xs disabled:opacity-50 shrink-0 cursor-pointer"
-          id="download-fs-manual-btn"
+          onClick={handleOpenOfficialManual}
+          disabled={isStreamingManual}
+          className="px-4 py-2.5 rounded-xl bg-[#FEBE56] hover:bg-[#eab04d] text-[#18181B] font-bold text-xs transition-all shadow-xs flex items-center justify-center gap-2 shrink-0 disabled:opacity-50"
+          id="fs-open-official-pdf-btn"
         >
-          {isDownloading ? (
+          {isStreamingManual ? (
             <>
-              <RefreshCw className="w-4 h-4 animate-spin" />
-              <span>Retrieving PDF...</span>
+              <Loader2 className="w-4 h-4 animate-spin" />
+              <span>Loading PDF...</span>
             </>
           ) : (
             <>
-              <Download className="w-4 h-4" />
-              <span>Download Manual (PDF)</span>
+              <Eye className="w-4 h-4" />
+              <span>Open Manual PDF</span>
             </>
           )}
         </button>
       </div>
 
-      {/* Status Messages for Manual Access */}
-      {manualError && (
-        <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-900 flex items-start gap-2.5 animate-in fade-in" id="fs-manual-error-banner">
-          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-          <div className="flex-1">
-            <p className="font-bold">Manual Access Notice</p>
-            <p className="mt-0.5">{manualError}</p>
+      {/* Access Guidance Card */}
+      <div className="bg-white rounded-2xl border border-[#E4E4E7] p-5 sm:p-6 shadow-xs space-y-3">
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-xl bg-[#5B0617]/10 text-[#5B0617] flex items-center justify-center shrink-0">
+            <ShieldCheck className="w-4 h-4" />
+          </div>
+          <div>
+            <h3 className="text-sm sm:text-base font-serif font-bold text-[#18181B]">
+              Verified Manual Access Policy
+            </h3>
+            <p className="text-[11px] text-[#52525B]">
+              Server-enforced authorization via <code>GET /api/fs/manual</code>
+            </p>
+          </div>
+        </div>
+        <p className="text-xs text-[#52525B] leading-relaxed">
+          The Fellowship School manual is protected and served dynamically as a PDF document. Only members with an active Fellowship School student enrollment or an active teaching assignment are authorized to stream or download the manual.
+        </p>
+      </div>
+
+      {/* Embedded PDF Viewer Modal when streamed */}
+      {manualPdfUrl && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="member-manual-pdf-title"
+          id="fs-member-pdf-viewer-modal"
+        >
+          <div className="bg-white rounded-2xl border border-[#E4E4E7] max-w-4xl w-full h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+            <div className="p-4 border-b border-[#E4E4E7] flex items-center justify-between bg-[#FAF8F5]">
+              <span id="member-manual-pdf-title" className="text-sm font-serif font-bold text-[#18181B]">
+                Fellowship School Manual (PDF)
+              </span>
+              <div className="flex items-center gap-2">
+                <a
+                  href={manualPdfUrl}
+                  download="ASF-Foundational-School-Manual.pdf"
+                  className="px-3 py-1.5 rounded-lg bg-[#5B0617] text-white text-xs font-bold hover:bg-[#7A1F2B] transition-colors flex items-center gap-1.5"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Download</span>
+                </a>
+                <button
+                  onClick={() => {
+                    URL.revokeObjectURL(manualPdfUrl);
+                    setManualPdfUrl(null);
+                  }}
+                  aria-label="Close PDF viewer"
+                  className="px-3 py-1.5 rounded-lg border border-[#E4E4E7] text-xs font-bold text-[#52525B] hover:text-[#18181B] bg-white"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 bg-[#18181B]/5">
+              <iframe
+                src={manualPdfUrl}
+                title="Fellowship School Manual PDF"
+                className="w-full h-full border-0"
+              />
+            </div>
           </div>
         </div>
       )}
 
-      {manualSuccess && (
-        <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-900 flex items-center gap-2.5 animate-in fade-in" id="fs-manual-success-banner">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span>{manualSuccess}</span>
-        </div>
-      )}
-
-      {/* Intro Description */}
-      <div className="max-w-2xl mx-auto text-center space-y-1 my-2">
-        <p className="font-serif text-sm md:text-base text-[#52525B]">
-          Authorized discipleship curriculum, study manuals, and spiritual guides for the academic session.
-        </p>
-      </div>
-
-      {/* Course Materials Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
-        {mockFSMaterials.map((material) => (
-          <FSMaterialCard
-            key={material.id}
-            material={material}
-            onSelect={handleSelectMaterial}
-          />
-        ))}
-      </div>
     </div>
   );
 };

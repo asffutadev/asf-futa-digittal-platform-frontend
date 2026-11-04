@@ -33,12 +33,18 @@ describe('Role & Permission Authorization Matrix', () => {
     expect(isAdminRole('Publicity Coordinator')).toBe(true);
   });
 
-  it('should grant full executive and admin privileges to President / Executive', () => {
+  it('should grant full executive and admin privileges to President / Executive without FS administration access', () => {
     const execPermissions = ROLE_PERMISSIONS['President / Executive'];
     expect(execPermissions).toContain('manage_system_settings');
     expect(execPermissions).toContain('manage_leadership');
     expect(execPermissions).toContain('delete_events');
+    expect(execPermissions).not.toContain('manage_fs_school');
+    expect(execPermissions).not.toContain('view_fs_materials');
     expect(hasPermission('President / Executive', 'manage_system_settings')).toBe(true);
+    expect(hasPermission('President / Executive', 'manage_fs_school')).toBe(false);
+    expect(hasPermission('VP / FS Coordinator', 'manage_fs_school')).toBe(true);
+    expect(hasPermission('Technical Administrator', 'manage_fs_school')).toBe(false);
+    expect(hasPermission('Technical Administrator', 'view_fs_materials')).toBe(false);
     expect(isAdminRole('President / Executive')).toBe(true);
   });
 

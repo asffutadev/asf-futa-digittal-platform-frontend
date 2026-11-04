@@ -17,14 +17,13 @@ import {
   CheckCircle2, 
   AlertTriangle, 
   XCircle, 
-  ChevronLeft, 
-  ChevronRight, 
   Trash2, 
   Plus, 
   RefreshCw,
   FileCode2,
   ListFilter
 } from 'lucide-react';
+import { DataTable, TableColumn } from '../../components/common/table';
 
 export const AdminTechnicalLogs: React.FC = () => {
   const navigate = useNavigate();
@@ -46,7 +45,7 @@ export const AdminTechnicalLogs: React.FC = () => {
   const [newLogMessage, setNewLogMessage] = useState<string>('');
 
   // RBAC Check
-  if (!permissions.canAccessSettings) {
+  if (!permissions?.canAccessSettings) {
     return (
       <div className="technical-logs-page p-6 bg-white rounded-2xl border border-[#E4E4E7] shadow-xs text-center max-w-xl mx-auto my-12">
         <div className="w-12 h-12 bg-red-50 text-red-600 rounded-full flex items-center justify-center mx-auto mb-4">
@@ -138,6 +137,62 @@ export const AdminTechnicalLogs: React.FC = () => {
         );
     }
   };
+
+  const logColumns: TableColumn<SystemLogItem>[] = useMemo(() => [
+    {
+      id: 'timestamp',
+      header: 'TIMESTAMP',
+      cell: (log) => (
+        <span className="text-[#52525B] whitespace-nowrap text-[11px] font-mono tabular-nums">
+          {log.timestamp}
+        </span>
+      ),
+    },
+    {
+      id: 'severity',
+      header: 'SEVERITY',
+      headerClassName: 'px-3',
+      className: 'px-3 whitespace-nowrap',
+      cell: (log) => getSeverityBadge(log.severity),
+    },
+    {
+      id: 'component',
+      header: 'COMPONENT',
+      headerClassName: 'px-3',
+      className: 'px-3 font-semibold text-[#18181B] whitespace-nowrap',
+      cell: (log) => (
+        <span className="px-2 py-0.5 bg-stone-100 rounded text-[11px] border border-stone-200">
+          {log.component}
+        </span>
+      ),
+    },
+    {
+      id: 'event',
+      header: 'EVENT',
+      className: 'font-bold text-[#5B0617] whitespace-nowrap',
+      cell: (log) => log.event,
+    },
+    {
+      id: 'status',
+      header: 'STATUS',
+      headerClassName: 'px-3',
+      className: 'px-3 whitespace-nowrap text-[11px] font-bold text-[#52525B]',
+      cell: (log) => log.status,
+    },
+    {
+      id: 'message',
+      header: 'MESSAGE / DETAILS',
+      className: 'text-[#18181B] text-xs leading-normal',
+      cell: (log) => (
+        <div>
+          <p className="font-sans font-medium">{log.message}</p>
+          {log.details && (
+            <p className="text-[11px] text-[#52525B] mt-0.5 font-mono tabular-nums">{log.details}</p>
+          )}
+        </div>
+      ),
+    },
+  ], []);
 
   return (
     <div className="technical-logs-page space-y-6">
@@ -244,107 +299,49 @@ export const AdminTechnicalLogs: React.FC = () => {
       </div>
 
       {/* Log Entries View */}
-      {currentLogs.length === 0 ? (
-        <div className="bg-white p-12 rounded-2xl border border-[#E4E4E7] text-center space-y-3">
-          <FileCode2 className="w-10 h-10 text-[#9A9A9E] mx-auto opacity-50" />
-          <p className="text-sm font-bold text-[#18181B]">No log entries found</p>
-          <p className="text-xs text-[#52525B]">Try relaxing your search query or severity filter.</p>
-        </div>
-      ) : (
-        <>
-          {/* Desktop Log Table */}
-          <div className="hidden lg:block bg-white rounded-2xl border border-[#E4E4E7] shadow-xs overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="log-table w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-[#FAF8F5] border-b border-[#E4E4E7] text-[11px] font-bold uppercase text-[#52525B]">
-                    <th className="py-3 px-4">TIMESTAMP</th>
-                    <th className="py-3 px-3">SEVERITY</th>
-                    <th className="py-3 px-3">COMPONENT</th>
-                    <th className="py-3 px-4">EVENT</th>
-                    <th className="py-3 px-3">STATUS</th>
-                    <th className="py-3 px-4">MESSAGE / DETAILS</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#E4E4E7] text-xs font-mono">
-                  {currentLogs.map((log, idx) => (
-                    <tr key={log.id ? `${log.id}-${idx}` : `techlog-${idx}`} className="log-row hover:bg-stone-50/80 transition-colors">
-                      <td className="py-3 px-4 text-[#52525B] whitespace-nowrap text-[11px]">
-                        {log.timestamp}
-                      </td>
-                      <td className="py-3 px-3 whitespace-nowrap">
-                        {getSeverityBadge(log.severity)}
-                      </td>
-                      <td className="py-3 px-3 font-semibold text-[#18181B] whitespace-nowrap">
-                        <span className="px-2 py-0.5 bg-stone-100 rounded text-[11px] border border-stone-200">
-                          {log.component}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 font-bold text-[#5B0617] whitespace-nowrap">
-                        {log.event}
-                      </td>
-                      <td className="py-3 px-3 whitespace-nowrap text-[11px] font-bold text-[#52525B]">
-                        {log.status}
-                      </td>
-                      <td className="py-3 px-4 text-[#18181B] text-xs leading-normal">
-                        <p className="font-sans font-medium">{log.message}</p>
-                        {log.details && (
-                          <p className="text-[11px] text-[#52525B] mt-0.5 font-mono">{log.details}</p>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {/* Mobile / Tablet Log Cards */}
-          <div className="lg:hidden space-y-3">
-            {currentLogs.map((log, idx) => (
-              <div key={log.id ? `${log.id}-${idx}` : `techcard-${idx}`} className="bg-white p-4 rounded-xl border border-[#E4E4E7] shadow-xs space-y-2 text-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    {getSeverityBadge(log.severity)}
-                    <span className="font-bold text-[#18181B]">{log.component}</span>
-                  </div>
-                  <span className="text-[11px] text-[#52525B]">{log.timestamp}</span>
-                </div>
-                <div className="font-bold text-[#5B0617] text-sm">{log.event}</div>
-                <p className="text-[#18181B] font-medium">{log.message}</p>
-                {log.details && (
-                  <p className="text-[11px] text-[#52525B] bg-[#FAF8F5] p-2 rounded border border-[#E4E4E7] font-mono">{log.details}</p>
-                )}
+      <DataTable
+        data={currentLogs}
+        columns={logColumns}
+        keyExtractor={(log, idx) => (log.id ? `${log.id}-${idx}` : `techlog-${idx}`)}
+        tableClassName="log-table w-full text-left border-collapse"
+        rowClassName="log-row hover:bg-stone-50/80 transition-colors"
+        tbodyClassName="divide-y divide-[#E4E4E7] text-xs font-mono"
+        ariaLabel="System Operational Logs"
+        emptyTitle="No log entries found"
+        emptyDescription="Try relaxing your search query or severity filter."
+        emptyIcon={<FileCode2 className="w-10 h-10 text-[#9A9A9E] mx-auto opacity-50" aria-hidden="true" />}
+        pagination={
+          currentLogs.length > 0
+            ? {
+                currentPage,
+                totalPages,
+                onPageChange: (p) => setCurrentPage(p),
+                className: 'log-pagination',
+              }
+            : undefined
+        }
+        renderMobileCard={(log, idx) => (
+          <div
+            key={log.id ? `${log.id}-${idx}` : `techcard-${idx}`}
+            className="bg-white p-4 rounded-xl border border-[#E4E4E7] shadow-xs space-y-2 text-xs"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                {getSeverityBadge(log.severity)}
+                <span className="font-bold text-[#18181B]">{log.component}</span>
               </div>
-            ))}
+              <span className="text-[11px] text-[#52525B]">{log.timestamp}</span>
+            </div>
+            <div className="font-bold text-[#5B0617] text-sm">{log.event}</div>
+            <p className="text-[#18181B] font-medium">{log.message}</p>
+            {log.details && (
+              <p className="text-[11px] text-[#52525B] bg-[#FAF8F5] p-2 rounded border border-[#E4E4E7] font-mono">
+                {log.details}
+              </p>
+            )}
           </div>
-
-          {/* Pagination Controls */}
-          <div className="log-pagination flex items-center justify-between bg-white p-4 rounded-2xl border border-[#E4E4E7] shadow-xs">
-            <button
-              onClick={() => setCurrentPage(p => Math.max(p - 1, 1))}
-              disabled={currentPage === 1}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-[#FAF8F5] border border-[#E4E4E7] rounded-xl text-xs font-semibold text-[#18181B] disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#5B0617]/5"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-              <span>Previous</span>
-            </button>
-
-            <span className="text-xs font-semibold text-[#52525B]">
-              Page <strong className="text-[#18181B]">{currentPage}</strong> of <strong className="text-[#18181B]">{totalPages}</strong>
-            </span>
-
-            <button
-              onClick={() => setCurrentPage(p => Math.min(p + 1, totalPages))}
-              disabled={currentPage === totalPages}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-[#FAF8F5] border border-[#E4E4E7] rounded-xl text-xs font-semibold text-[#18181B] disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#5B0617]/5"
-            >
-              <span>Next</span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </>
-      )}
+        )}
+      />
 
       {/* Record Test Log Modal */}
       {isNewLogModalOpen && (

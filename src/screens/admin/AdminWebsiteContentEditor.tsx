@@ -15,7 +15,9 @@ import {
   SectionBackground,
   SectionAlignment,
   SectionLayout,
-  WebsiteSectionItem
+  WebsiteSectionItem,
+  isCoreWebsiteSection,
+  isCustomWebsiteSection
 } from '../../types/websiteCopy';
 import { 
   Globe, 
@@ -252,9 +254,11 @@ export const AdminWebsiteContentEditor: React.FC = () => {
   // Delete Custom Section
   const handleDeleteSection = async (sectionId: string) => {
     if (!canEditDraft) return;
-    const updated = sections.filter(s => s.id !== sectionId);
+    const target = sections.find(s => s.id === sectionId || s.sectionKey === sectionId);
+    if (target && isCoreWebsiteSection(target)) return;
+    const updated = sections.filter(s => s.id !== sectionId && s.sectionKey !== sectionId);
     setSections(updated);
-    if (activeTab === sectionId) {
+    if (activeTab === sectionId || (target?.sectionKey && activeTab === target.sectionKey)) {
       setActiveTab('sections');
     }
     try {
@@ -319,12 +323,11 @@ export const AdminWebsiteContentEditor: React.FC = () => {
     setActionError(null);
     try {
       const resetConfig = await websiteCopyService.resetCopy(activeRole);
-      const freshDraft = websiteCopyService.getDraftConfig();
       const freshPublished = websiteCopyService.getPublishedConfig();
-      setDraftConfig(freshDraft);
+      setDraftConfig(resetConfig);
       setPublishedConfig(freshPublished);
       setCopy(resetConfig.copy);
-      setSections(freshDraft.sections);
+      setSections(resetConfig.sections);
       setActiveTab('sections');
       
       setSaveSuccessMsg('Reset all website copy and sections to system defaults.');
@@ -341,7 +344,9 @@ export const AdminWebsiteContentEditor: React.FC = () => {
     JSON.stringify(sections) !== JSON.stringify(publishedConfig.sections);
 
   // Active custom section if selected
-  const activeCustomSection = sections.find(s => s.id === activeTab);
+  const activeCustomSection = sections.find(
+    s => isCustomWebsiteSection(s) && (s.id === activeTab || s.sectionKey === activeTab)
+  );
 
   return (
     <div className="space-y-6 select-none" id="admin-website-content-editor-screen">
@@ -572,14 +577,14 @@ export const AdminWebsiteContentEditor: React.FC = () => {
             </button>
 
             {/* Custom Sections Tabs */}
-            {sections.filter(s => s.id.startsWith('sec-custom-')).length > 0 && (
+            {sections.filter(isCustomWebsiteSection).length > 0 && (
               <>
                 <div className="pt-3 pb-1 px-3 border-t border-[#F4EFEA] mt-2">
                   <p className="text-[9px] font-bold uppercase tracking-wider text-stone-400">
                     Custom Sections
                   </p>
                 </div>
-                {sections.filter(s => s.id.startsWith('sec-custom-')).map(sec => (
+                {sections.filter(isCustomWebsiteSection).map(sec => (
                   <button
                     key={sec.id}
                     onClick={() => setActiveTab(sec.id)}
@@ -630,7 +635,7 @@ export const AdminWebsiteContentEditor: React.FC = () => {
 
                 <div className="space-y-2.5">
                   {sections.map((sec, idx) => {
-                    const isCustom = sec.id.startsWith('sec-custom-');
+                    const isCustom = isCustomWebsiteSection(sec);
                     return (
                       <div
                         key={sec.id}
@@ -697,11 +702,25 @@ export const AdminWebsiteContentEditor: React.FC = () => {
                               const coreMapping: Record<string, SectionTab> = {
                                 'sec-hero': 'hero',
                                 'sec-about': 'about',
+                                'sec-schedule': 'sections',
                                 'sec-life': 'life',
                                 'sec-visit': 'visit',
                                 'sec-cta': 'cta'
                               };
-                              setActiveTab(coreMapping[sec.id] || sec.id);
+                              const coreTypeMapping: Record<string, SectionTab> = {
+                                hero: 'hero',
+                                about: 'about',
+                                schedule: 'sections',
+                                life: 'life',
+                                visit: 'visit',
+                                cta: 'cta'
+                              };
+                              const targetTab =
+                                (sec.sectionKey && coreMapping[sec.sectionKey]) ||
+                                coreTypeMapping[sec.type] ||
+                                coreMapping[sec.id] ||
+                                sec.id;
+                              setActiveTab(targetTab);
                             }}
                             className="p-1.5 rounded-lg text-stone-500 hover:text-[#5B0617] hover:bg-[#5B0617]/10"
                             title="Edit section content"

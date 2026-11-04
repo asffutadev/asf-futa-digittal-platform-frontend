@@ -528,37 +528,50 @@ class AuthService {
    */
   async getMe(): Promise<UserProfile | null> {
     if (!APP_CONFIG.features.useMockServices) {
+      let response: Response;
       try {
-        const response = await fetch(`${API_CONFIG.baseUrl}/auth/me`, {
+        response = await fetch(`${API_CONFIG.baseUrl}/auth/me`, {
           method: 'GET',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
         });
-        if (response.ok) {
-          const rawData = await response.json();
-          const rawUser = rawData?.data?.user || rawData?.data || rawData?.user || rawData;
-          if (rawUser && (rawUser.id || rawUser.email)) {
-            const user = this.normalizeUser(rawUser);
-            localStorage.setItem(APP_CONFIG.storageKeys.userSession, JSON.stringify(user));
-            return user;
-          }
-        }
-        // 401 indicates unauthenticated/session invalid: clear cached session
-        if (response.status === 401) {
-          localStorage.removeItem(APP_CONFIG.storageKeys.userSession);
-          return null;
-        }
-        // 403 indicates authenticated but not permitted: DO NOT log user out
-        if (response.status === 403) {
-          return this.getCurrentUser();
-        }
       } catch (e: any) {
-        if (e?.code === 'INVALID_USER_CONTRACT' || (e instanceof Error && e.message.startsWith('Contract violation'))) {
-          console.error('[AuthService] Contract violation on /api/auth/me response:', e);
-          throw e;
-        }
-        console.warn('Unable to reach backend /api/auth/me; falling back to cached session', e);
+        console.warn('Unable to reach backend /api/auth/me; authoritative session verification unavailable', e);
+        const netErr: any = new Error(
+          e?.message || 'Unable to verify your session with the server. Please check your connection and try again.'
+        );
+        netErr.code = 'AUTH_SERVICE_UNAVAILABLE';
+        netErr.cause = e;
+        throw netErr;
       }
+
+      if (response.ok) {
+        const rawData = await response.json();
+        const rawUser = rawData?.data?.user || rawData?.data || rawData?.user || rawData;
+        if (rawUser && (rawUser.id || rawUser.email)) {
+          const user = this.normalizeUser(rawUser);
+          localStorage.setItem(APP_CONFIG.storageKeys.userSession, JSON.stringify(user));
+          return user;
+        }
+      }
+
+      // 401 indicates unauthenticated/session invalid: clear cached session
+      if (response.status === 401) {
+        localStorage.removeItem(APP_CONFIG.storageKeys.userSession);
+        return null;
+      }
+
+      // 403 indicates authenticated but not permitted for this endpoint: DO NOT log user out
+      if (response.status === 403) {
+        return this.getCurrentUser();
+      }
+
+      const unavailableErr: any = new Error(
+        `Authentication service unavailable (HTTP ${response.status}). Unable to verify session privileges.`
+      );
+      unavailableErr.code = 'AUTH_SERVICE_UNAVAILABLE';
+      unavailableErr.statusCode = response.status;
+      throw unavailableErr;
     }
     return this.getCurrentUser();
   }

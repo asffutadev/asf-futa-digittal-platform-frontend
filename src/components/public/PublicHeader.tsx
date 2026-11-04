@@ -9,7 +9,10 @@ export default function PublicHeader() {
 
   useEffect(() => {
     const sectionIds = ['about', 'schedule', 'life', 'visit'];
-    
+    if (typeof IntersectionObserver === 'undefined') {
+      return;
+    }
+
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
@@ -79,7 +82,7 @@ export default function PublicHeader() {
         {/* Mobile Menu Toggle */}
         <button 
           aria-label="Toggle menu" 
-          className="md:hidden text-stone-600 hover:bg-stone-100 p-2 rounded-xl active:scale-95 transition-all"
+          className="md:hidden text-stone-600 hover:bg-stone-100 p-2.5 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl active:scale-95 transition-all focus-visible:outline-2 focus-visible:outline-[#5B0617]"
           onClick={() => setIsMenuOpen(!isMenuOpen)}
         >
           {isMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
@@ -93,7 +96,7 @@ export default function PublicHeader() {
               <button 
                 key={item.id}
                 type="button" 
-                className={`font-body-md transition-all cursor-pointer relative py-1 ${
+                className={`font-body-md transition-all cursor-pointer relative py-1 focus-visible:outline-2 focus-visible:outline-[#5B0617] ${
                   isActive 
                     ? 'text-[#5B0617] font-bold border-b-2 border-[#5B0617]' 
                     : 'font-medium text-stone-600 hover:text-[#5B0617]'
@@ -110,7 +113,7 @@ export default function PublicHeader() {
         <div className="hidden md:flex items-center">
           <Link 
             to="/portal" 
-            className="inline-flex items-center justify-center bg-[#18181B] text-white font-body-md font-semibold h-[42px] px-6 rounded-xl hover:bg-[#27272A] transition-colors shadow-sm"
+            className="inline-flex items-center justify-center bg-[#18181B] text-white font-body-md font-semibold h-[44px] min-h-[44px] px-6 rounded-xl hover:bg-[#27272A] transition-colors shadow-sm focus-visible:outline-2 focus-visible:outline-[#5B0617]"
           >
             Member App
           </Link>

@@ -57,14 +57,16 @@ export function useFSAdmissions(): UseFSAdmissionsReturn {
       setSubmitErrorCode(code);
 
       if (code === 'ALREADY_IN_SUBGROUP') {
-        setSubmitError('You are already assigned to a fellowship subgroup and therefore cannot apply for Foundational School.');
+        setSubmitError('You are already assigned to a fellowship subgroup and therefore cannot apply for Fellowship School.');
+      } else if (code === 'ALREADY_FS_STUDENT') {
+        setSubmitError('You are already enrolled as a Fellowship School student.');
       } else if (code === 'ADMISSION_ALREADY_PENDING') {
-        setSubmitError('You already have a pending Foundational School application awaiting coordinator review.');
+        setSubmitError('You already have a pending Fellowship School application awaiting coordinator review.');
       } else if (code === 'VALIDATION_ERROR') {
         setSubmitError(err.message || 'Invalid application data. Please ensure testimony is under 2000 characters.');
       } else if (code === 'UNAUTHENTICATED' || err.statusCode === 401) {
         setSubmitError('Your session has expired or you are not signed in. Please sign in to apply.');
-      } else if (code === 'PERMISSION_DENIED' || err.statusCode === 403) {
+      } else if (code === 'OFFICE_REQUIRED' || code === 'PERMISSION_DENIED' || err.statusCode === 403) {
         setSubmitError(err.message || 'You lack permission to submit this application.');
       } else {
         setSubmitError(err.message || 'Failed to submit application. Please check your network connection and try again.');

@@ -411,7 +411,7 @@ describe('Auth Service', () => {
       expect(localStorage.getItem(APP_CONFIG.storageKeys.userSession)).not.toBeNull();
     });
 
-    it('should fallback to cached session on network transport failure without destroying session', async () => {
+    it('should not return cached localStorage user as an authenticated session on network transport failure, while preserving cached session in storage', async () => {
       const cachedUser = {
         id: 'usr_cached_offline',
         name: 'Cached Offline User',
@@ -420,7 +420,9 @@ describe('Auth Service', () => {
         academicLevel: '200 Level',
         level: '200 Level',
         roles: ['Member'],
-        role: 'Member',
+        role: 'VP / FS Coordinator',
+        dashboards: ['vice-president'],
+        capabilities: ['technical_head'],
         accountStatus: 'Active',
         membershipStatus: 'Active Student',
         isAlumni: false,
@@ -430,9 +432,13 @@ describe('Auth Service', () => {
 
       global.fetch = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
 
-      const user = await authService.getMe();
-      expect(user).not.toBeNull();
-      expect(user?.id).toBe('usr_cached_offline');
+      await expect(authService.getMe()).rejects.toMatchObject({
+        code: 'AUTH_SERVICE_UNAVAILABLE',
+      });
+
+      // Must NOT destroy the cached session on a transient network error (distinguished from 401 logout)
+      expect(localStorage.getItem(APP_CONFIG.storageKeys.userSession)).not.toBeNull();
+      expect(authService.getCurrentUser()?.id).toBe('usr_cached_offline');
     });
   });
 });

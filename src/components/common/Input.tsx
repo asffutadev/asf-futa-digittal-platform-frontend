@@ -1,4 +1,4 @@
-import React, { forwardRef, useState, ReactNode } from 'react';
+import React, { forwardRef, useState, useId, ReactNode } from 'react';
 import { LucideIcon, Eye, EyeOff, X, AlertCircle } from 'lucide-react';
 
 export interface InputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'prefix'> {
@@ -37,10 +37,17 @@ const Input = forwardRef<HTMLInputElement, InputProps>(({
   ...props
 }, ref) => {
   const [showPassword, setShowPassword] = useState(false);
+  const generatedId = useId();
 
   const isPassword = type === 'password';
   const inputType = isPassword ? (showPassword ? 'text' : 'password') : type;
-  const uniqueId = id || `input-${Math.random().toString(36).substr(2, 9)}`;
+  const uniqueId = id || `input-${generatedId.replace(/:/g, '')}`;
+  const errorId = `${uniqueId}-error-msg`;
+
+  const ariaDescribedBy = [
+    props['aria-describedby'],
+    error ? errorId : null,
+  ].filter(Boolean).join(' ') || undefined;
 
   // Determine exact padding dynamically based on presence of adornments
   // Left padding guarantees typed text never collides with leading icon (icon = 20px, left = 14px -> 48px / 3rem minimum)
@@ -109,6 +116,8 @@ const Input = forwardRef<HTMLInputElement, InputProps>(({
           type={inputType}
           disabled={disabled}
           value={value}
+          aria-invalid={props['aria-invalid'] ?? (error ? true : undefined)}
+          aria-describedby={ariaDescribedBy}
           style={{
             paddingLeft: leftPaddingStyle,
             paddingRight: rightPaddingStyle,
@@ -122,13 +131,13 @@ const Input = forwardRef<HTMLInputElement, InputProps>(({
         />
 
         {/* Trailing Control Elements Container - z-10 for reliable click actions */}
-        <div className="absolute right-3.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5 text-[var(--color-text-secondary)] z-10 pointer-events-auto">
+        <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1 text-[var(--color-text-secondary)] z-10 pointer-events-auto">
           {/* Clear Button */}
           {showClearButton && value && !disabled && (
             <button
               type="button"
               onClick={handleClear}
-              className="p-1 rounded-full hover:bg-[var(--color-background)] active:scale-95 transition-all text-[var(--color-text-light)] hover:text-[var(--color-text-primary)] cursor-pointer"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center p-1 rounded-full hover:bg-[var(--color-background)] active:scale-95 transition-all text-[var(--color-text-light)] hover:text-[var(--color-text-primary)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--color-primary)]"
               aria-label="Clear field value"
               id={`${uniqueId}-clear-btn`}
             >
@@ -141,7 +150,7 @@ const Input = forwardRef<HTMLInputElement, InputProps>(({
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
-              className="p-1.5 rounded-lg hover:bg-[var(--color-background)] active:scale-95 transition-all text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] cursor-pointer"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center p-1.5 rounded-lg hover:bg-[var(--color-background)] active:scale-95 transition-all text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--color-primary)]"
               aria-label={showPassword ? "Hide password" : "Show password"}
               id={`${uniqueId}-password-toggle`}
             >
@@ -158,7 +167,7 @@ const Input = forwardRef<HTMLInputElement, InputProps>(({
 
           {/* Error Indicator Icon */}
           {error && (
-            <div className="flex items-center justify-center text-[var(--color-error)]" id={`${uniqueId}-error-icon`}>
+            <div className="flex items-center justify-center text-[var(--color-error)] pr-1.5" id={`${uniqueId}-error-icon`}>
               <AlertCircle className="w-5 h-5" />
             </div>
           )}
@@ -169,7 +178,9 @@ const Input = forwardRef<HTMLInputElement, InputProps>(({
       {error && (
         <span 
           className="mt-1 text-xs font-medium text-[var(--color-error)] flex items-center gap-1 animate-fade-in"
-          id={`${uniqueId}-error-msg`}
+          id={errorId}
+          role="alert"
+          aria-live="polite"
         >
           {error}
         </span>

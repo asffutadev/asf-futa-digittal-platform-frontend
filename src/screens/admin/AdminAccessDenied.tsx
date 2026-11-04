@@ -41,7 +41,12 @@ export const AdminAccessDenied: React.FC<AdminAccessDeniedProps> = ({
             Restricted Executive Module
           </h2>
           <p className="text-xs sm:text-sm text-[#52525B] leading-relaxed">
-            {moduleName} requires <strong className="text-[#18181B] font-semibold">{requiredScope}</strong>, which is reserved for the <strong className="text-[#5B0617] font-semibold">President & Executive Council</strong>.
+            {moduleName} requires <strong className="text-[#18181B] font-semibold">{requiredScope}</strong>, which is reserved for the{' '}
+            <strong className="text-[#5B0617] font-semibold">
+              {requiredScope.toLowerCase().includes('fs') || requiredScope.toLowerCase().includes('discipleship') || requiredScope.toLowerCase().includes('vice president')
+                ? 'Vice President & Fellowship School Coordinator'
+                : 'President & Executive Council'}
+            </strong>.
           </p>
         </div>
 
@@ -59,7 +64,7 @@ export const AdminAccessDenied: React.FC<AdminAccessDeniedProps> = ({
           <p className="text-xs text-[#52525B] leading-relaxed">
             {isVP ? (
               <>
-                As the <strong>Vice President & Foundational School Coordinator</strong>, your executive authority is concentrated over the <strong>Foundational School</strong> (student induction, discipleship curriculum, facilitator assignments, and spiritual follow-up).
+                As the <strong>Vice President & Fellowship School Coordinator</strong>, your executive authority is concentrated over the <strong>Fellowship School</strong> (admission applications, student management, manual uploads, and teaching assignments).
               </>
             ) : (
               authority.subtitle

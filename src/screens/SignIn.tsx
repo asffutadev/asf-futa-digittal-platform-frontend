@@ -6,7 +6,7 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import Logo from '../components/Logo';
-import { Mail, ArrowLeft, ChevronRight, Lock, Sparkles, HelpCircle } from 'lucide-react';
+import { Mail, ArrowLeft, ChevronRight, Lock, HelpCircle } from 'lucide-react';
 import Input from '../components/common/Input';
 import { authService } from '../services/auth/auth.service';
 import { UserProfile } from '../types';
@@ -219,7 +219,7 @@ export default function SignIn({ onLoginSuccess }: SignInProps) {
               className="text-xs text-[var(--color-text-secondary)] hover:text-[var(--color-primary)] transition-colors inline-flex items-center gap-1"
               id="signin-switch-to-magic-link"
             >
-              <Sparkles className="w-3.5 h-3.5" />
+              <Mail className="w-3.5 h-3.5" />
               <span>Need passwordless access? Sign in with Magic Link</span>
             </button>
           ) : (

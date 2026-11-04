@@ -304,6 +304,9 @@ function AppContent() {
   };
 
   const handleRoleChange = (newRole: UserRole) => {
+    if (!APP_CONFIG.features.enableDevSimulations) {
+      return;
+    }
     let updatedUser: UserProfile;
     if (currentUser) {
       const currentLevel = currentUser.academicLevel || currentUser.level || '400 Level';
@@ -859,22 +862,6 @@ function AppContent() {
           } 
         />
         <Route 
-          path="fs/teachers" 
-          element={
-            <AdminRouteGuard requiredPermission="fs.teachers.assign" moduleName="FS Teachers & Facilitators" requiredScope="FS Coordinator / Discipleship Oversight">
-              <AdminFSTeachers />
-            </AdminRouteGuard>
-          } 
-        />
-        <Route 
-          path="fs/classes" 
-          element={
-            <AdminRouteGuard requiredPermission="fs.classes.manage" moduleName="FS Classes & Levels" requiredScope="FS Coordinator / Discipleship Oversight">
-              <AdminFSClasses />
-            </AdminRouteGuard>
-          } 
-        />
-        <Route 
           path="fs/materials" 
           element={
             <AdminRouteGuard requiredPermission="fs.materials.manage" moduleName="FS Study Materials & Syllabus" requiredScope="FS Coordinator / Discipleship Oversight">
@@ -883,13 +870,22 @@ function AppContent() {
           } 
         />
         <Route 
-          path="fs/activity" 
+          path="fs/classes" 
           element={
-            <AdminRouteGuard requiredPermission="fs.students.view" moduleName="FS Activity Audit Trail" requiredScope="FS Coordinator / Discipleship Oversight">
-              <AdminFSActivity />
+            <AdminRouteGuard requiredPermission="fs.classes.manage" moduleName="FS Classes Management" requiredScope="FS Coordinator / Discipleship Oversight">
+              <AdminFSClasses />
             </AdminRouteGuard>
           } 
         />
+        <Route 
+          path="fs/teachers" 
+          element={
+            <AdminRouteGuard requiredPermission="fs.teachers.assign" moduleName="FS Teachers & Assignments" requiredScope="FS Coordinator / Discipleship Oversight">
+              <AdminFSTeachers />
+            </AdminRouteGuard>
+          } 
+        />
+        <Route path="fs/activity" element={<Navigate to="/admin/dashboard" replace />} />
 
         {/* Global Executive Governance & Operations Routes */}
         <Route 

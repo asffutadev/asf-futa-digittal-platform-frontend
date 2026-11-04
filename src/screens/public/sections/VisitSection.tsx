@@ -10,7 +10,8 @@ interface VisitSectionProps {
 
 export default function VisitSection({ visitContent }: VisitSectionProps = {}) {
   const { visit: fallbackVisit } = useWebsiteCopy();
-  const visit = visitContent || fallbackVisit;
+  const visit = visitContent ?? fallbackVisit;
+  const introLines = (visit?.introText ?? '').split('\n');
 
   return (
     <section data-section-id="visit" className="py-24 bg-white border-t border-stone-200">
@@ -24,14 +25,14 @@ export default function VisitSection({ visitContent }: VisitSectionProps = {}) {
                 First Time at ASF?
               </h2>
               <h3 className="font-display-reading text-4xl sm:text-5xl text-[#18181B] leading-tight mb-6">
-                {visit.headline}
+                {visit?.headline ?? ''}
               </h3>
               <p className="font-body-reading text-2xl text-stone-600 font-medium mb-8">
-                {visit.subheading}
+                {visit?.subheading ?? ''}
               </p>
               <div className="space-y-3 font-body-md text-stone-600 text-lg whitespace-pre-wrap">
-                {visit.introText.split('\n').map((line, idx) => {
-                  const isLast = idx === visit.introText.split('\n').length - 1;
+                {introLines.map((line, idx) => {
+                  const isLast = idx === introLines.length - 1;
                   return (
                     <p key={idx} className={isLast ? "font-bold text-[#18181B] text-xl mt-6" : ""}>
                       {line}

@@ -103,8 +103,6 @@ export const OFFICES_REGISTRY: OfficeDefinition[] = [
       'bibleStudy.import',
       'bibleStudy.publish',
       'bibleStudy.manageGroups',
-      'foundationalSchool.view',
-      'foundationalSchool.manage',
       'leadership.view',
       'leadership.manage',
       'handover.view',
@@ -117,7 +115,6 @@ export const OFFICES_REGISTRY: OfficeDefinition[] = [
       'system.configuration.view',
       'system.configuration.edit',
       'system.academicSessions.manage',
-      'system.technicalAdmin',
       'system.dataBackup',
       'website.view',
       'website.editCopy',
@@ -292,6 +289,25 @@ export const OFFICES_REGISTRY: OfficeDefinition[] = [
       'dashboard.view',
       'bibleStudy.view'
     ]
+  },
+  {
+    id: 'off-tech-admin',
+    name: 'Technical Administrator',
+    description: 'Platform technical administration capability (technical_head).',
+    isExecutiveOffice: false,
+    authorityLevel: 'DOMAIN_AUTHORITY',
+    domain: 'Global Fellowship Oversight',
+    domainDescription: 'Technical administration, system diagnostics, and platform operational support.',
+    defaultPermissions: [
+      'dashboard.view',
+      'system.health.view',
+      'system.logs.view',
+      'system.configuration.view',
+      'system.configuration.edit',
+      'system.academicSessions.manage',
+      'system.technicalAdmin',
+      'system.dataBackup'
+    ]
   }
 ];
 
@@ -319,14 +335,14 @@ export function computeEffectivePermissions(
   }
 
   // If Technical Administration capability is active (system.technicalAdmin),
-  // enable technical domain permissions unless explicitly revoked
+  // enable technical domain permissions unless explicitly revoked (does NOT grant FS access)
   if (result['system.technicalAdmin']) {
     const techKeys: PermissionKey[] = [
       'system.health.view',
       'system.logs.view',
       'system.configuration.view',
       'system.configuration.edit',
-      'system.dataBackup'
+      'system.dataBackup',
     ];
     for (const tk of techKeys) {
       if (!revokedSet.has(tk)) {
@@ -362,7 +378,7 @@ export const ROLE_PERMISSIONS_MATRIX: Record<AdminRole, RolePermissions> = {
     authorityLevel: 'GLOBAL_AUTHORITY',
     canManageStudies: true,
     canApproveStudies: true,
-    canManageFS: true,
+    canManageFS: false,
     canManageAnnouncements: true,
     canManageEvents: true,
     canManageMembers: true,

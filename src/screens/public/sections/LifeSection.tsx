@@ -80,8 +80,9 @@ const ALL_LIFE_KEYS = [
 
 export default function LifeSection({ lifeContent }: LifeSectionProps = {}) {
   const { life: fallbackLife } = useWebsiteCopy();
-  const life = lifeContent || fallbackLife;
+  const life = lifeContent ?? fallbackLife;
   const { placements } = useMediaPlacements(ALL_LIFE_KEYS);
+  const headingLines = (life?.heading ?? '').split('\n');
 
   return (
     <section data-section-id="life" className="py-24 bg-white border-t border-stone-200">
@@ -91,15 +92,15 @@ export default function LifeSection({ lifeContent }: LifeSectionProps = {}) {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-16 items-center mb-24">
           <div className="flex flex-col gap-8">
             <h2 className="font-display-reading text-4xl sm:text-5xl text-[#18181B] leading-tight">
-              {life.heading.split('\n').map((line, idx) => (
+              {headingLines.map((line, idx) => (
                 <React.Fragment key={idx}>
                   {line}
-                  {idx < life.heading.split('\n').length - 1 && <br/>}
+                  {idx < headingLines.length - 1 && <br/>}
                 </React.Fragment>
               ))}
             </h2>
             <div className="font-body-reading text-lg text-stone-600 space-y-4 max-w-lg whitespace-pre-wrap">
-              {life.supportingCopy.split('\n\n').map((paragraph, index) => (
+              {(life?.supportingCopy ?? '').split('\n\n').map((paragraph, index) => (
                 <p key={index} className="font-normal text-stone-600 leading-relaxed">
                   {paragraph}
                 </p>

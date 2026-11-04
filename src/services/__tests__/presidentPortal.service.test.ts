@@ -21,6 +21,15 @@ import {
 } from '../governance/governance.service';
 import {
   handoverService,
+  HANDOVER_CSV_HEADERS,
+  HANDOVER_CSV_HEADER_LINE,
+  HANDOVER_CSV_TEMPLATE,
+  MAX_HANDOVER_CSV_DATA_ROWS,
+  validateHandoverCsvHeaders,
+  countHandoverCsvDataRows,
+  validateHandoverCsvRowLimit,
+  hasUnresolvedHandoverRows,
+  isHandoverDraft,
   isHandoverValidated,
   isHandoverApproved,
   isHandoverPublished,
@@ -279,27 +288,80 @@ describe('President Portal Services & Role Boundaries', () => {
   });
 
   describe('handoverService (Executive Handover Lifecycle APIs)', () => {
-    it('uploads and validates a handover CSV via POST /api/president/handovers without modifying raw CSV', async () => {
+    it('defines the finalized human-readable CSV contract (name,academicLevel,subgroup,office), rejects legacy headers, and enforces 30-row limit helper', () => {
+      expect(HANDOVER_CSV_HEADERS).toEqual(['name', 'academicLevel', 'subgroup', 'office']);
+      expect(HANDOVER_CSV_HEADER_LINE).toBe('name,academicLevel,subgroup,office');
+      expect(MAX_HANDOVER_CSV_DATA_ROWS).toBe(30);
+      expect(HANDOVER_CSV_TEMPLATE).toBe(
+        [
+          'name,academicLevel,subgroup,office',
+          'Sam Luke,300 Level,Bible Study,Bible Study Coordinator',
+          'Jane Smith,400 Level,Publicity,Publicity Coordinator',
+          'John Doe,200 Level,Prayer,Prayer Coordinator',
+        ].join('\n')
+      );
+      expect(HANDOVER_CSV_TEMPLATE).not.toContain('memberId');
+      expect(HANDOVER_CSV_TEMPLATE).not.toContain('officeId');
+
+      expect(validateHandoverCsvHeaders(HANDOVER_CSV_TEMPLATE)).toEqual({ valid: true });
+      expect(validateHandoverCsvHeaders('memberId,officeId\n123,president')).toEqual({
+        valid: false,
+        message: 'Invalid CSV format.\n\nExpected columns:\nname, academicLevel, subgroup, office',
+      });
+
+      expect(countHandoverCsvDataRows(HANDOVER_CSV_TEMPLATE)).toBe(3);
+      expect(validateHandoverCsvRowLimit(HANDOVER_CSV_TEMPLATE)).toEqual({
+        valid: true,
+        dataRowCount: 3,
+      });
+
+      const thirtyOneRowsCsv = [
+        HANDOVER_CSV_HEADER_LINE,
+        ...Array.from(
+          { length: 31 },
+          (_, i) => `Member ${i + 1},300 Level,Bible Study,Bible Study Coordinator`
+        ),
+      ].join('\n');
+
+      expect(countHandoverCsvDataRows(thirtyOneRowsCsv)).toBe(31);
+      const limitCheck = validateHandoverCsvRowLimit(thirtyOneRowsCsv);
+      expect(limitCheck.valid).toBe(false);
+      expect(limitCheck.dataRowCount).toBe(31);
+      expect(limitCheck.message).toContain('30 data rows');
+    });
+
+    it('uploads and validates a handover CSV (HTTP 201 Validated) with VALID rows without manufacturing memberId or officeId', async () => {
       const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValueOnce({
         status: 'success',
         data: {
           id: 'ho-2026-01',
           status: 'Validated',
-          assignments: [
+          rows: [
             {
-              memberId: '00000000-0000-0000-0000-000000000001',
-              officeId: '00000000-0000-0000-0000-000000000101',
-              memberName: 'John Doe',
-              officeName: 'President',
-              department: 'Computer Science',
+              name: 'Sam Luke',
+              academicLevel: '300 Level',
+              subgroup: 'Bible Study',
+              office: 'Bible Study Coordinator',
+              result: 'VALID',
+            },
+            {
+              name: 'Jane Smith',
+              academicLevel: '400 Level',
+              subgroup: 'Publicity',
+              office: 'Publicity Coordinator',
+              result: 'VALID',
             },
           ],
           validationErrors: [],
         },
       } as any);
 
-      const csvContent =
-        'memberId,officeId\n00000000-0000-0000-0000-000000000001,00000000-0000-0000-0000-000000000101';
+      const csvContent = [
+        'name,academicLevel,subgroup,office',
+        'Sam Luke,300 Level,Bible Study,Bible Study Coordinator',
+        'Jane Smith,400 Level,Publicity,Publicity Coordinator',
+      ].join('\n');
+
       const result = await handoverService.uploadHandover(csvContent);
 
       expect(postSpy).toHaveBeenCalledWith('/president/handovers', {
@@ -307,51 +369,126 @@ describe('President Portal Services & Role Boundaries', () => {
       });
       expect(result.id).toBe('ho-2026-01');
       expect(isHandoverValidated(result.status)).toBe(true);
-      expect(result.assignments).toHaveLength(1);
-      expect(result.assignments[0].memberId).toBe('00000000-0000-0000-0000-000000000001');
-      expect(result.assignments[0].officeId).toBe('00000000-0000-0000-0000-000000000101');
+      expect(hasUnresolvedHandoverRows(result)).toBe(false);
+      expect(result.rows).toHaveLength(2);
+      expect(result.rows[0]).toEqual({
+        name: 'Sam Luke',
+        academicLevel: '300 Level',
+        subgroup: 'Bible Study',
+        office: 'Bible Study Coordinator',
+        result: 'VALID',
+      });
       expect(result.validationErrors).toHaveLength(0);
     });
 
-    it('surfaces backend row validation errors clearly when handover CSV is invalid', async () => {
-      vi.spyOn(apiClient, 'post').mockResolvedValueOnce({
-        status: 'success',
-        data: {
-          id: 'ho-invalid-1',
-          status: 'Invalid',
-          assignments: [],
-          validationErrors: [
+    it('normalizes HTTP 422 Draft handovers with VALID, AMBIGUOUS, NOT_FOUND, and INACTIVE resolution rows and preserves validationErrors verbatim without parsing', async () => {
+      vi.spyOn(apiClient, 'post').mockRejectedValueOnce({
+        statusCode: 422,
+        code: 'UNRESOLVED_HANDOVER',
+        message: 'Handover validation failed',
+        details: {
+          id: 'ho-draft-1',
+          status: 'Draft',
+          rows: [
             {
-              row: 2,
-              memberId: 'mem-unknown',
-              officeId: 'Unknown Office',
-              message: 'Unrecognized executive office',
+              name: 'Jane Smith',
+              academicLevel: '400 Level',
+              subgroup: 'Publicity',
+              office: 'Publicity Coordinator',
+              result: 'VALID',
+            },
+            {
+              name: 'Sam Luke',
+              academicLevel: '300 Level',
+              subgroup: 'Bible Study',
+              office: 'Bible Study Coordinator',
+              result: 'AMBIGUOUS',
+              candidates: [
+                {
+                  id: 'internal-uuid-1',
+                  email: 'sam1@example.com',
+                  name: 'Sam Luke',
+                  academicLevel: '300 Level',
+                  subgroup: 'Bible Study',
+                  department: 'Computer Science',
+                },
+                {
+                  id: 'internal-uuid-2',
+                  email: 'sam2@example.com',
+                  name: 'Sam Luke',
+                  academicLevel: '300 Level',
+                  subgroup: 'Bible Study',
+                  department: 'Electrical Engineering',
+                },
+              ],
+            },
+            {
+              name: 'Unknown Student',
+              academicLevel: '200 Level',
+              subgroup: 'Prayer',
+              office: 'Prayer Coordinator',
+              result: 'NOT_FOUND',
+            },
+            {
+              name: 'Suspended Member',
+              academicLevel: '500 Level',
+              subgroup: 'Choir',
+              office: 'Choir Coordinator',
+              result: 'INACTIVE',
             },
           ],
+          validationErrors: [
+            'Row 3: no member found for "Unknown Student"',
+            'Row 4: unknown office "Invalid Office"',
+            'Row 5: Duplicate assignment, repeats row 2',
+          ],
         },
-      } as any);
+      });
 
       const result = await handoverService.uploadHandover(
-        'memberId,officeId\nmem-unknown,Unknown Office'
+        [
+          'name,academicLevel,subgroup,office',
+          'Jane Smith,400 Level,Publicity,Publicity Coordinator',
+          'Sam Luke,300 Level,Bible Study,Bible Study Coordinator',
+          'Unknown Student,200 Level,Prayer,Prayer Coordinator',
+          'Suspended Member,500 Level,Choir,Choir Coordinator',
+        ].join('\n')
       );
 
-      expect(isHandoverInvalid(result.status)).toBe(true);
-      expect(result.validationErrors).toHaveLength(1);
-      expect(result.validationErrors[0].message).toContain('Unrecognized executive office');
+      expect(isHandoverDraft(result.status)).toBe(true);
+      expect(hasUnresolvedHandoverRows(result)).toBe(true);
+      expect(result.rows).toHaveLength(4);
+      expect(result.rows[0].result).toBe('VALID');
+      expect(result.rows[1].result).toBe('AMBIGUOUS');
+      expect(result.rows[1].candidates).toEqual([
+        {
+          name: 'Sam Luke',
+          academicLevel: '300 Level',
+          subgroup: 'Bible Study',
+          department: 'Computer Science',
+        },
+        {
+          name: 'Sam Luke',
+          academicLevel: '300 Level',
+          subgroup: 'Bible Study',
+          department: 'Electrical Engineering',
+        },
+      ]);
+      expect(result.rows[2].result).toBe('NOT_FOUND');
+      expect(result.rows[3].result).toBe('INACTIVE');
+      expect(result.validationErrors.map((e) => e.message)).toEqual([
+        'Row 3: no member found for "Unknown Student"',
+        'Row 4: unknown office "Invalid Office"',
+        'Row 5: Duplicate assignment, repeats row 2',
+      ]);
     });
 
-    it('inspects, approves, and publishes a handover with URL-encoded IDs', async () => {
+    it('gracefully handles GET /api/president/handovers/:id when rows[] is omitted and executes approve and publish', async () => {
       const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValueOnce({
         status: 'success',
         data: {
           id: 'ho/100',
           status: 'Validated',
-          assignments: [
-            {
-              memberId: 'mem-101',
-              officeId: 'President',
-            },
-          ],
           validationErrors: [],
         },
       } as any);
@@ -364,7 +501,6 @@ describe('President Portal Services & Role Boundaries', () => {
             id: 'ho/100',
             status: 'Approved',
             approvedAt: '2026-09-26T12:00:00Z',
-            assignments: [],
             validationErrors: [],
           },
         } as any)
@@ -374,7 +510,6 @@ describe('President Portal Services & Role Boundaries', () => {
             id: 'ho/100',
             status: 'Published',
             publishedAt: '2026-09-26T12:05:00Z',
-            assignments: [],
             validationErrors: [],
           },
         } as any);
@@ -382,6 +517,8 @@ describe('President Portal Services & Role Boundaries', () => {
       const inspected = await handoverService.getHandoverById('ho/100');
       expect(getSpy).toHaveBeenCalledWith('/president/handovers/ho%2F100');
       expect(isHandoverValidated(inspected.status)).toBe(true);
+      expect(inspected.rows).toEqual([]);
+      expect(hasUnresolvedHandoverRows(inspected)).toBe(false);
 
       const approved = await handoverService.approveHandover('ho/100');
       expect(postSpy).toHaveBeenCalledWith('/president/handovers/ho%2F100/approve', {});

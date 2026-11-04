@@ -61,7 +61,10 @@ export const bibleService = {
         inMemoryBooksCache[cacheKey] = mappedBooks;
         return mappedBooks;
       }
-    } catch (err) {
+    } catch (err: any) {
+      if (err?.statusCode === 401 || err?.code === 'NO_SESSION' || err?.code === 'UNAUTHENTICATED') {
+        return mockBibleBooks;
+      }
       // In real backend mode, propagate error to caller without corrupting cache
       throw err;
     }
@@ -191,7 +194,37 @@ export const bibleService = {
         }
       } catch {}
 
-      // If real backend request fails, do NOT silently fall back to mock data
+      // If unauthenticated or no session, gracefully fallback to prebundled scripture
+      if (networkErr?.statusCode === 401 || networkErr?.code === 'NO_SESSION' || networkErr?.code === 'UNAUTHENTICATED') {
+        const source = (versionId || 'kjv').toLowerCase() === 'web' ? mockBibleBooksWEB : mockBibleBooks;
+        const normId = normalizeBookId(authoritativeBookId).toLowerCase();
+        const fallbackBook = source.find(b => b.id.toLowerCase() === normId || b.name.toLowerCase() === normId);
+        if (fallbackBook) {
+          const ch = fallbackBook.chapters.find(c => c.number === chapterNum);
+          if (ch) {
+            if (options?.verseStart !== undefined) {
+              const vStart = options.verseStart;
+              const vEnd = (options.verseEnd !== undefined && options.verseEnd !== vStart) ? options.verseEnd : vStart;
+              return {
+                number: ch.number,
+                verses: ch.verses.filter(v => v.number >= vStart && v.number <= vEnd)
+              };
+            }
+            return ch;
+          }
+        }
+        return {
+          number: chapterNum,
+          verses: [
+            {
+              number: 1,
+              text: `Scripture text for ${getBookNameById(authoritativeBookId) || authoritativeBookId} chapter ${chapterNum} is available when connected with an active session.`
+            }
+          ]
+        };
+      }
+
+      // If real backend request fails with other errors, do NOT silently fall back to mock data
       throw networkErr;
     }
 
@@ -257,7 +290,10 @@ export const bibleService = {
         return mapped;
       }
       return [];
-    } catch (err) {
+    } catch (err: any) {
+      if (err?.statusCode === 401 || err?.code === 'NO_SESSION' || err?.code === 'UNAUTHENTICATED') {
+        return mockBibleVersions;
+      }
       // In real backend mode, do NOT silently fall back to mock data
       throw err;
     }
@@ -279,29 +315,35 @@ export const bibleService = {
       return searchBible(query, versionId);
     }
     const translationId = (versionId || 'KJV').toUpperCase();
-    const res = await apiClient.get<any>(`/bible/search?q=${encodeURIComponent(query)}&translationId=${encodeURIComponent(translationId)}&limit=${limit}`);
-    const rawResults = Array.isArray(res.data) ? res.data : (Array.isArray(res.data?.data) ? res.data.data : res.data?.results || []);
-    
-    return rawResults.map((item: any): BibleSearchResult => {
-      const rawBookId = item.bookId || item.book_id || item.book || item.code || '';
-      const canonicalBookId = normalizeBookId(rawBookId) || rawBookId;
-      const humanBookName = item.bookName || item.book_name || item.name || (canonicalBookId ? getBookNameById(canonicalBookId) : '') || rawBookId;
-      const chapterNum = Number(item.chapter ?? item.chapterNumber ?? item.chapter_number ?? item.chapterId ?? 1);
-      const verseNum = Number(item.verse ?? item.verseNumber ?? item.verse_number ?? item.verseId ?? item.number ?? 1);
-      const textContent = item.text || item.content || item.verseText || item.verse_text || '';
-      const formattedReference = item.reference && !item.reference.includes('-')
-        ? item.reference
-        : (humanBookName ? `${humanBookName} ${chapterNum}:${verseNum}` : (canonicalBookId ? `${getBookNameById(canonicalBookId)} ${chapterNum}:${verseNum}` : item.reference || ''));
-
-      return {
-        reference: formattedReference,
-        bookId: canonicalBookId,
-        bookName: humanBookName,
-        chapter: chapterNum,
-        verse: verseNum,
-        text: textContent
-      };
-    });
+    try {
+      const res = await apiClient.get<any>(`/bible/search?q=${encodeURIComponent(query)}&translationId=${encodeURIComponent(translationId)}&limit=${limit}`);
+      const rawResults = Array.isArray(res.data) ? res.data : (Array.isArray(res.data?.data) ? res.data.data : res.data?.results || []);
+      
+      return rawResults.map((item: any): BibleSearchResult => {
+        const rawBookId = item.bookId || item.book_id || item.book || item.code || '';
+        const canonicalBookId = normalizeBookId(rawBookId) || rawBookId;
+        const humanBookName = item.bookName || item.book_name || item.name || (canonicalBookId ? getBookNameById(canonicalBookId) : '') || rawBookId;
+        const chapterNum = Number(item.chapter ?? item.chapterNumber ?? item.chapter_number ?? item.chapterId ?? 1);
+        const verseNum = Number(item.verse ?? item.verseNumber ?? item.verse_number ?? item.verseId ?? item.number ?? 1);
+        const textContent = item.text || item.content || item.verseText || item.verse_text || '';
+        const formattedReference = item.reference && !item.reference.includes('-')
+          ? item.reference
+          : (humanBookName ? `${humanBookName} ${chapterNum}:${verseNum}` : (canonicalBookId ? `${getBookNameById(canonicalBookId)} ${chapterNum}:${verseNum}` : item.reference || ''));
+        return {
+          reference: formattedReference,
+          bookId: canonicalBookId,
+          bookName: humanBookName,
+          chapter: chapterNum,
+          verse: verseNum,
+          text: textContent
+        };
+      });
+    } catch (err: any) {
+      if (err?.statusCode === 401 || err?.code === 'NO_SESSION' || err?.code === 'UNAUTHENTICATED') {
+        return searchBible(query, versionId);
+      }
+      throw err;
+    }
   },
 
   async search(query: string, versionId: string = 'kjv'): Promise<BibleSearchResult[]> {

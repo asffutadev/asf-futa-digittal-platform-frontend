@@ -261,4 +261,263 @@ describe('Foundational School (FS) Service', () => {
       expect(pending.every(a => a.status === 'Pending')).toBe(true);
     });
   });
+
+  describe('Global Manual & Student Roster Lifecycle', () => {
+    it('uploads a PDF manual up to 20 MiB (including > 5 MiB) via POST /api/fs/manual and rejects files exceeding 20 MiB', async () => {
+      APP_CONFIG.features.useMockServices = false;
+
+      const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({
+        success: true,
+        data: { id: 'manual-uuid-1', fileName: 'fs-manual-20mb.pdf' },
+      } as any);
+
+      // 1. Simulate a 20 MiB PDF file (exact upper boundary)
+      const exact20MbPdf = new File(['%PDF-1.4'], 'fs-manual-20mb.pdf', { type: 'application/pdf' });
+      Object.defineProperty(exact20MbPdf, 'size', { value: 20 * 1024 * 1024 });
+
+      const result = await fsService.uploadManual(exact20MbPdf);
+
+      expect(postSpy).toHaveBeenCalledTimes(1);
+      expect(postSpy.mock.calls[0][0]).toBe('/api/fs/manual');
+      expect(postSpy.mock.calls[0][1]).toBeInstanceOf(FormData);
+      expect(result.fileName).toBe('fs-manual-20mb.pdf');
+
+      // 2. Simulate > 20 MiB PDF file (20 MiB + 1 byte) -> rejected before network request
+      const over20MbPdf = new File(['%PDF-1.4'], 'fs-manual-over20mb.pdf', { type: 'application/pdf' });
+      Object.defineProperty(over20MbPdf, 'size', { value: 20 * 1024 * 1024 + 1 });
+
+      await expect(fsService.uploadManual(over20MbPdf)).rejects.toThrow(/20 MB maximum limit/i);
+      expect(postSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('withdraws an active student via PATCH /api/fs/students/:id/withdraw', async () => {
+      APP_CONFIG.features.useMockServices = false;
+
+      const patchSpy = vi.spyOn(apiClient, 'patch').mockResolvedValue({
+        success: true,
+        data: {
+          id: 'stud-01',
+          status: 'Withdrawn',
+          withdrawnAt: '2026-04-01T12:00:00.000Z',
+        },
+      } as any);
+
+      const result = await fsService.withdrawStudent('stud-01');
+      expect(patchSpy).toHaveBeenCalledWith('/api/fs/students/stud-01/withdraw');
+      expect(result.status).toBe('Withdrawn');
+    });
+
+    it('does not expose obsolete recordStudentCompletion or bulkGraduate methods', () => {
+      expect('recordStudentCompletion' in fsService).toBe(false);
+      expect('bulkGraduate' in fsService).toBe(false);
+    });
+  });
+
+  describe('Classes Lifecycle Contract (GET, POST, PUT, Roster Export)', () => {
+    it('creates a class with academicSessionId, semester, and optional teacherCap/description without sending legacy academicSession', async () => {
+      APP_CONFIG.features.useMockServices = false;
+
+      const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({
+        success: true,
+        data: {
+          id: 'class-new-1',
+          name: '2026 Cohort Alpha',
+          academicSessionId: 'session-2025-2026',
+          academicSession: '2025/2026',
+          semester: 'First',
+          teacherCap: 4,
+          description: 'Harmattan semester discipleship class',
+          isActive: true,
+          createdAt: '2026-03-01T10:00:00.000Z',
+        },
+      } as any);
+
+      const result = await fsService.createClass({
+        name: '2026 Cohort Alpha',
+        academicSessionId: 'session-2025-2026',
+        semester: 'First',
+        teacherCap: 4,
+        description: 'Harmattan semester discipleship class',
+      });
+
+      expect(postSpy).toHaveBeenCalledWith('/api/fs/classes', {
+        name: '2026 Cohort Alpha',
+        academicSessionId: 'session-2025-2026',
+        semester: 'First',
+        teacherCap: 4,
+        description: 'Harmattan semester discipleship class',
+      });
+      expect(result.id).toBe('class-new-1');
+      expect(result.teacherCap).toBe(4);
+    });
+
+    it('rejects non-positive integer teacherCap on class creation', async () => {
+      await expect(fsService.createClass({
+        name: 'Invalid Cap Class',
+        academicSessionId: 'sess-1',
+        semester: 'First',
+        teacherCap: -1,
+      })).rejects.toThrow(/positive integer/i);
+
+      await expect(fsService.createClass({
+        name: 'Invalid Cap Class',
+        academicSessionId: 'sess-1',
+        semester: 'First',
+        teacherCap: 0,
+      })).rejects.toThrow(/positive integer/i);
+    });
+
+    it('updates class with teacherCap: null to clear cap and never submits academic session or semester', async () => {
+      APP_CONFIG.features.useMockServices = false;
+
+      const putSpy = vi.spyOn(apiClient, 'put').mockResolvedValue({
+        success: true,
+        data: {
+          id: 'class-existing-1',
+          name: 'Renamed Cohort',
+          teacherCap: null,
+          isActive: true,
+        },
+      } as any);
+
+      await fsService.updateClass('class-existing-1', {
+        name: 'Renamed Cohort',
+        teacherCap: null,
+        status: 'Active',
+      });
+
+      expect(putSpy).toHaveBeenCalledWith('/api/fs/classes/class-existing-1', {
+        name: 'Renamed Cohort',
+        teacherCap: null,
+        status: 'Active',
+      });
+      // Assert academicSession was NOT included in body
+      const calledBody = putSpy.mock.calls[0][1];
+      expect(calledBody).not.toHaveProperty('academicSession');
+      expect(calledBody).not.toHaveProperty('academicSessionId');
+      expect(calledBody).not.toHaveProperty('semester');
+    });
+
+    it('fetches class detail via GET /api/fs/classes/:id', async () => {
+      APP_CONFIG.features.useMockServices = false;
+
+      const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValue({
+        success: true,
+        data: {
+          id: 'class-1',
+          name: 'Cohort Alpha',
+          isActive: true,
+        },
+      } as any);
+
+      const cls = await fsService.getClassById('class-1');
+      expect(getSpy).toHaveBeenCalledWith('/api/fs/classes/class-1');
+      expect(cls.name).toBe('Cohort Alpha');
+    });
+
+    it('exports class roster CSV via GET /api/fs/classes/:id/roster-export', async () => {
+      APP_CONFIG.features.useMockServices = false;
+
+      const mockBlob = new Blob(['Student ID,Name\nusr-1,Student One'], { type: 'text/csv' });
+      const getBlobSpy = vi.spyOn(apiClient, 'getBlob').mockResolvedValue(mockBlob);
+
+      const result = await fsService.exportClassRoster('class-1');
+      expect(getBlobSpy).toHaveBeenCalledWith('/api/fs/classes/class-1/roster-export');
+      expect(result).toBe(mockBlob);
+    });
+  });
+
+  describe('Teachers Contract (Eligible Teachers, Class-Scoped Assignment & Removal)', () => {
+    it('fetches eligible teachers via GET /api/fs/teachers/eligible with pagination params', async () => {
+      APP_CONFIG.features.useMockServices = false;
+
+      const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValue({
+        success: true,
+        data: [
+          { id: 'usr-teach-1', name: 'Bro. David Adeleke', email: 'david@futa.edu.ng' },
+        ],
+        meta: { total: 1, page: 1, limit: 20 },
+      } as any);
+
+      const res = await fsService.getEligibleTeachers(1, 20);
+      expect(getSpy).toHaveBeenCalledWith('/api/fs/teachers/eligible?page=1&limit=20');
+      expect(res.teachers).toHaveLength(1);
+      expect(res.teachers[0].name).toBe('Bro. David Adeleke');
+      expect(res.meta.total).toBe(1);
+    });
+
+    it('assigns teacher via POST /api/fs/classes/:id/teachers with action assign', async () => {
+      APP_CONFIG.features.useMockServices = false;
+
+      const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({
+        success: true,
+        data: {
+          id: 'ft-assign-new',
+          userId: 'usr-teacher-99',
+          classId: 'class-alpha',
+          teacherName: 'Bro. Joshua',
+        },
+      } as any);
+
+      const result = await fsService.assignTeacher({
+        teacherId: 'usr-teacher-99',
+        classId: 'class-alpha',
+      });
+
+      expect(postSpy).toHaveBeenCalledWith('/api/fs/classes/class-alpha/teachers', {
+        action: 'assign',
+        teacherId: 'usr-teacher-99',
+      });
+      expect(result.id).toBe('ft-assign-new');
+    });
+
+    it('removes teacher assignment via POST /api/fs/classes/:id/teachers with action remove', async () => {
+      APP_CONFIG.features.useMockServices = false;
+
+      const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({
+        success: true,
+        data: { id: 'usr-teacher-99', removed: true },
+      } as any);
+
+      const result = await fsService.removeTeacherAssignment('class-alpha', 'usr-teacher-99');
+      expect(postSpy).toHaveBeenCalledWith('/api/fs/classes/class-alpha/teachers', {
+        action: 'remove',
+        teacherId: 'usr-teacher-99',
+      });
+      expect(result.removed).toBe(true);
+    });
+  });
+
+  describe('Students Contract (Export CSV & Student Detail)', () => {
+    it('exports students CSV via GET /api/fs/students/export with optional classId filter', async () => {
+      APP_CONFIG.features.useMockServices = false;
+
+      const mockBlob = new Blob(['Student ID,Name,Status\nusr-1,Student,Active'], { type: 'text/csv' });
+      const getBlobSpy = vi.spyOn(apiClient, 'getBlob').mockResolvedValue(mockBlob);
+
+      await fsService.exportStudents('class-alpha');
+      expect(getBlobSpy).toHaveBeenCalledWith('/api/fs/students/export?classId=class-alpha');
+
+      await fsService.exportStudents();
+      expect(getBlobSpy).toHaveBeenCalledWith('/api/fs/students/export');
+    });
+
+    it('fetches single student by record ID via GET /api/fs/students/:id', async () => {
+      APP_CONFIG.features.useMockServices = false;
+
+      const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValue({
+        success: true,
+        data: {
+          id: 'student-rec-1',
+          userId: 'usr-rec-1',
+          studentName: 'Faithful Student',
+          status: 'Active',
+        },
+      } as any);
+
+      const student = await fsService.getStudentById('student-rec-1');
+      expect(getSpy).toHaveBeenCalledWith('/api/fs/students/student-rec-1');
+      expect(student.studentName).toBe('Faithful Student');
+    });
+  });
 });

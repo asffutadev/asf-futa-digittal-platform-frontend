@@ -18,7 +18,6 @@ import {
   CheckCircle2, 
   AlertCircle, 
   Plus, 
-  Sparkles, 
   ArrowRight, 
   Archive, 
   Upload,
@@ -85,7 +84,7 @@ export const AdminDashboard: React.FC = () => {
             </span>
             <span className="text-xs text-[#52525B] font-medium">• {activeRole}</span>
           </div>
-          <h1 className="text-xl sm:text-2xl font-serif font-bold text-[#18181B] tracking-tight">
+          <h1 className="text-xl sm:text-2xl font-bold text-[#18181B] tracking-tight">
             Peace and greetings, {activeRole.split('/')[0].trim()}
           </h1>
           <p className="text-xs sm:text-sm text-[#52525B] mt-1">
@@ -151,7 +150,6 @@ export const AdminDashboard: React.FC = () => {
               <BookOpen className="w-4 h-4" />
               <span>Published Content</span>
             </div>
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
           </div>
           <div className="mt-4">
             <div className="text-2xl sm:text-3xl font-bold text-[#18181B]">{publishedCount}</div>
@@ -166,7 +164,6 @@ export const AdminDashboard: React.FC = () => {
               <FileCheck className="w-4 h-4" />
               <span>Pending Review</span>
             </div>
-            <span className="px-1.5 py-0.5 text-[10px] bg-amber-100 text-amber-900 rounded font-bold">{readyForReviewCount}</span>
           </div>
           <div className="mt-4">
             <div className="text-2xl sm:text-3xl font-bold text-[#18181B]">{readyForReviewCount}</div>
@@ -181,7 +178,6 @@ export const AdminDashboard: React.FC = () => {
               <AlertCircle className="w-4 h-4" />
               <span>Needs Action</span>
             </div>
-            <span className="w-2 h-2 rounded-full bg-rose-600 animate-pulse" />
           </div>
           <div className="mt-4">
             <div className="text-2xl sm:text-3xl font-bold text-[#18181B]">{needsAttentionCount}</div>
@@ -205,7 +201,7 @@ export const AdminDashboard: React.FC = () => {
                   <FileText className="w-4 h-4" />
                 </div>
                 <div>
-                  <h2 className="font-serif font-bold text-base sm:text-lg text-[#18181B]">
+                  <h2 className="font-bold text-base sm:text-lg text-[#18181B]">
                     Pending Administrative Items
                   </h2>
                   <p className="text-xs text-[#52525B]">
@@ -245,7 +241,7 @@ export const AdminDashboard: React.FC = () => {
                           {item.type || 'Announcement'} • {item.keyScripture || 'General'}
                         </span>
                       </div>
-                      <h3 className="font-serif font-bold text-sm sm:text-base text-[#18181B]">
+                      <h3 className="font-semibold text-sm sm:text-base text-[#18181B]">
                         {item.title}
                       </h3>
                       <p className="text-xs text-[#52525B]">
@@ -284,7 +280,7 @@ export const AdminDashboard: React.FC = () => {
           
           {/* Executive Shortcuts */}
           <div className="bg-white rounded-2xl border border-[#E4E4E7] p-5 shadow-sm space-y-3">
-            <h2 className="font-serif font-bold text-base text-[#18181B] border-b border-[#E4E4E7] pb-3">
+            <h2 className="font-bold text-base text-[#18181B] border-b border-[#E4E4E7] pb-3">
               Executive Shortcuts
             </h2>
 
@@ -358,7 +354,7 @@ export const AdminDashboard: React.FC = () => {
           {/* Active Annual Theme Card */}
           <div className="bg-[#5B0617] text-white p-5 rounded-2xl shadow-sm space-y-3 relative overflow-hidden">
             <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
+              <BookOpen className="w-4 h-4 text-amber-300 shrink-0" />
               <span className="text-xs font-bold uppercase tracking-wider text-amber-300">
                 ACTIVE FELLOWSHIP THEME
               </span>

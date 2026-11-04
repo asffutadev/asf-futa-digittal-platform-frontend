@@ -37,7 +37,7 @@ import {
 } from 'lucide-react';
 
 export const AdminSettings: React.FC = () => {
-  const { activeRole, contentItems, members, hasPermission } = useOutletContext<AdminContextType>();
+  const { activeRole, contentItems, members, hasPermission, addAuditLog } = useOutletContext<AdminContextType>();
 
   // Determine allowed setting tabs based on effective permissions
   const canAccessGeneral = hasPermission('system.configuration.view') || hasPermission('governance.view') || hasPermission('leadership.view');
@@ -174,13 +174,34 @@ export const AdminSettings: React.FC = () => {
   const handleExportJSON = () => {
     if (!canAccessBackup) return;
 
+    // Mask direct PII (phone numbers) and strip internal permission overrides from portable client backup
+    const sanitizedMembers = members.map(m => ({
+      id: m.id,
+      name: m.name,
+      email: m.email,
+      department: m.department,
+      level: m.level,
+      subgroup: m.subgroup,
+      office: m.office,
+      isExecutive: m.isExecutive,
+      role: m.role,
+      status: m.status,
+      joinDate: m.joinDate,
+      lastActive: m.lastActive,
+      phone: m.phone ? `${m.phone.slice(0, 4)}****${m.phone.slice(-3)}` : undefined,
+    }));
+
     const backupData = {
       exportedAt: new Date().toISOString(),
       fellowshipName,
       semesterTheme,
       contentItems,
-      members
+      members: sanitizedMembers
     };
+
+    if (typeof addAuditLog === 'function') {
+      addAuditLog('Exported Platform Backup', 'System Configuration', 'Administrative JSON backup generated');
+    }
 
     const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);

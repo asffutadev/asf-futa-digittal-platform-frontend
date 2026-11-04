@@ -17,6 +17,7 @@ import {
   formatExecutiveOffices,
 } from '../../services/president/president.service';
 import { departmentService, Department } from '../../services/departments/department.service';
+import { DataTable, TableColumn } from '../../components/common/table';
 import { 
   Users, 
   Search, 
@@ -263,6 +264,169 @@ export const AdminMembers: React.FC = () => {
 
   const presidentTotalPages = Math.max(1, Math.ceil(presidentTotal / (presidentLimit || 15)));
 
+  const presidentColumns: TableColumn<PresidentRosterMember>[] = [
+    {
+      id: 'name',
+      header: 'Member Name',
+      headerClassName: 'pl-5',
+      className: 'pl-5',
+      cell: (member) => (
+        <div className="flex items-center gap-3">
+          {member.avatarUrl ? (
+            <img
+              src={member.avatarUrl}
+              alt={member.name}
+              className="w-8 h-8 rounded-full object-cover border border-[#E4E4E7] shrink-0"
+            />
+          ) : (
+            <div className="w-8 h-8 rounded-full bg-[#5B0617] text-white flex items-center justify-center font-bold text-xs uppercase shrink-0">
+              {(member.name || 'M').charAt(0)}
+            </div>
+          )}
+          <div>
+            <p className="font-sans font-semibold text-sm text-[#18181B]">{member.name}</p>
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: 'levelDept',
+      header: 'Academic Level & Dept',
+      cell: (member) => (
+        <div className="text-[#52525B]">
+          <div className="font-medium text-[#18181B] tabular-nums">{member.academicLevel || 'Unspecified'}</div>
+          <div className="text-[11px] text-[#52525B]">{member.department || 'Unspecified'}</div>
+        </div>
+      ),
+    },
+    {
+      id: 'executiveOffices',
+      header: 'Executive Offices',
+      cell: (member) => {
+        const offices = formatExecutiveOffices(member.executiveOffices);
+        return offices.length > 0 ? (
+          <div className="flex flex-wrap gap-1">
+            {offices.map((officeName, idx) => (
+              <span
+                key={`${member.id}-off-${idx}`}
+                className="px-2 py-0.5 rounded bg-[#5B0617]/10 text-[#5B0617] font-semibold text-[11px] border border-[#5B0617]/20"
+              >
+                {officeName}
+              </span>
+            ))}
+          </div>
+        ) : (
+          <span className="text-[#52525B]">General Member</span>
+        );
+      },
+    },
+    {
+      id: 'subgroup',
+      header: 'Subgroup',
+      className: 'font-semibold text-[#5B0617]',
+      cell: (member) => member.subgroup || 'Unassigned',
+    },
+    {
+      id: 'membershipStatus',
+      header: 'Membership Status',
+      cell: (member) => (
+        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-stone-100 text-[#18181B] border border-[#E4E4E7]">
+          {member.membershipStatus || 'Active'}
+        </span>
+      ),
+    },
+    {
+      id: 'actions',
+      header: 'Inspect',
+      align: 'right',
+      headerClassName: 'pr-5',
+      className: 'pr-5 text-right',
+      cell: (member) => (
+        <button
+          onClick={() => setSelectedRosterMember(member)}
+          className="px-3 py-1.5 rounded-lg bg-[#FAF8F5] hover:bg-[#F3EFEA] border border-[#E4E4E7] font-semibold text-xs text-[#18181B] cursor-pointer"
+        >
+          View Profile
+        </button>
+      ),
+    },
+  ];
+
+  const memberColumns: TableColumn<AdminMember>[] = [
+    {
+      id: 'name',
+      header: 'Member Name & Email',
+      headerClassName: 'pl-5',
+      className: 'pl-5',
+      cell: (member) => (
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 rounded-full bg-[#5B0617] text-white flex items-center justify-center font-bold text-xs uppercase shrink-0">
+            {member.name.charAt(0)}
+          </div>
+          <div>
+            <p className="font-sans font-semibold text-sm text-[#18181B]">{member.name}</p>
+            <p className="text-[11px] text-[#52525B]">{member.email}</p>
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: 'levelDept',
+      header: 'Level & Dept',
+      cell: (member) => (
+        <div className="text-[#52525B]">
+          <div className="font-medium text-[#18181B] tabular-nums">{member.level}</div>
+          <div className="text-[11px] text-[#52525B]">{member.department}</div>
+        </div>
+      ),
+    },
+    {
+      id: 'role',
+      header: 'Fellowship Role',
+      cell: (member) => (
+        <span className="px-2.5 py-1 rounded-lg bg-stone-100 text-[#18181B] font-semibold text-[11px] border border-[#E4E4E7]">
+          {member.role}
+        </span>
+      ),
+    },
+    {
+      id: 'subgroup',
+      header: 'Subgroup / Unit',
+      className: 'font-semibold text-[#5B0617]',
+      cell: (member) => member.subgroup || 'General Assembly',
+    },
+    {
+      id: 'status',
+      header: 'Status',
+      cell: (member) => (
+        <span
+          className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+            member.status === 'Active'
+              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+              : 'bg-rose-50 text-rose-800 border border-rose-200'
+          }`}
+        >
+          {member.status}
+        </span>
+      ),
+    },
+    {
+      id: 'actions',
+      header: 'Actions',
+      align: 'right',
+      headerClassName: 'pr-5',
+      className: 'pr-5 text-right',
+      cell: (member) => (
+        <button
+          onClick={() => handleSelectMember(member)}
+          className="px-3 py-1.5 rounded-lg bg-[#FAF8F5] hover:bg-[#F3EFEA] border border-[#E4E4E7] font-semibold text-xs text-[#18181B] cursor-pointer"
+        >
+          Manage
+        </button>
+      ),
+    },
+  ];
+
   const handleRoleUpdate = async (memberId: string, newRole: UserRole) => {
     if (isPresident) return;
     try {
@@ -414,7 +578,7 @@ export const AdminMembers: React.FC = () => {
               <span>Refresh</span>
             </button>
             <span className="px-3.5 py-2 rounded-xl bg-white border border-[#E4E4E7] text-xs font-semibold text-[#18181B] shadow-xs">
-              Total Matching: <strong className="text-[#5B0617]">{presidentTotal}</strong>
+              Total Matching: <strong className="text-[#5B0617] tabular-nums">{presidentTotal}</strong>
             </span>
           </div>
         </div>
@@ -540,202 +704,84 @@ export const AdminMembers: React.FC = () => {
           </div>
         )}
 
-        {/* Desktop Roster Table */}
-        <div className="hidden lg:block bg-white rounded-2xl border border-[#E4E4E7] overflow-hidden shadow-sm">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-[#FAF8F5] border-b border-[#E4E4E7] text-[11px] font-bold uppercase tracking-wider text-[#52525B]">
-                <th className="p-3.5 pl-5">Member Name</th>
-                <th className="p-3.5">Academic Level & Dept</th>
-                <th className="p-3.5">Executive Offices</th>
-                <th className="p-3.5">Subgroup</th>
-                <th className="p-3.5">Membership Status</th>
-                <th className="p-3.5 text-right pr-5">Inspect</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#E4E4E7] text-xs">
-              {isLoadingPresidentRoster ? (
-                <tr>
-                  <td colSpan={6} className="p-8 text-center text-xs text-[#52525B]">
-                    <RefreshCw className="w-5 h-5 animate-spin mx-auto text-[#5B0617] mb-2" />
-                    Loading fellowship roster from backend...
-                  </td>
-                </tr>
-              ) : presidentRoster.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="p-8 text-center text-xs text-[#52525B]">
-                    {presidentRosterError
-                      ? 'No roster data available due to backend response above.'
-                      : 'No fellowship members match the active search and filter criteria.'}
-                  </td>
-                </tr>
-              ) : (
-                presidentRoster.map((member) => {
-                  const offices = formatExecutiveOffices(member.executiveOffices);
-                  return (
-                    <tr key={member.id} className="hover:bg-[#FAF8F5]/60 transition-colors">
-                      <td className="p-3.5 pl-5">
-                        <div className="flex items-center gap-3">
-                          {member.avatarUrl ? (
-                            <img
-                              src={member.avatarUrl}
-                              alt={member.name}
-                              className="w-8 h-8 rounded-full object-cover border border-[#E4E4E7] shrink-0"
-                            />
-                          ) : (
-                            <div className="w-8 h-8 rounded-full bg-[#5B0617] text-white flex items-center justify-center font-bold text-xs uppercase shrink-0">
-                              {(member.name || 'M').charAt(0)}
-                            </div>
-                          )}
-                          <div>
-                            <p className="font-serif font-bold text-sm text-[#18181B]">{member.name}</p>
-                          </div>
-                        </div>
-                      </td>
-
-                      <td className="p-3.5 text-[#52525B]">
-                        <div className="font-medium text-[#18181B]">{member.academicLevel || 'Unspecified'}</div>
-                        <div className="text-[11px] text-[#52525B]">{member.department || 'Unspecified'}</div>
-                      </td>
-
-                      <td className="p-3.5">
-                        {offices.length > 0 ? (
-                          <div className="flex flex-wrap gap-1">
-                            {offices.map((officeName, idx) => (
-                              <span
-                                key={`${member.id}-off-${idx}`}
-                                className="px-2 py-0.5 rounded bg-[#5B0617]/10 text-[#5B0617] font-semibold text-[11px] border border-[#5B0617]/20"
-                              >
-                                {officeName}
-                              </span>
-                            ))}
-                          </div>
-                        ) : (
-                          <span className="text-[#52525B]">General Member</span>
-                        )}
-                      </td>
-
-                      <td className="p-3.5 font-semibold text-[#5B0617]">
-                        {member.subgroup || 'Unassigned'}
-                      </td>
-
-                      <td className="p-3.5">
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-stone-100 text-[#18181B] border border-[#E4E4E7]">
-                          {member.membershipStatus || 'Active'}
-                        </span>
-                      </td>
-
-                      <td className="p-3.5 text-right pr-5">
-                        <button
-                          onClick={() => setSelectedRosterMember(member)}
-                          className="px-3 py-1.5 rounded-lg bg-[#FAF8F5] hover:bg-[#F3EFEA] border border-[#E4E4E7] font-semibold text-xs text-[#18181B] cursor-pointer"
-                        >
-                          View Profile
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Mobile Stacked Roster Cards */}
-        <div className="lg:hidden space-y-3">
-          {isLoadingPresidentRoster ? (
+        {/* Authoritative President Roster DataTable */}
+        <DataTable<PresidentRosterMember>
+          data={presidentRoster}
+          columns={presidentColumns}
+          keyExtractor={(member) => member.id}
+          isLoading={isLoadingPresidentRoster}
+          loadingMessage="Loading fellowship roster from backend..."
+          ariaLabel="Fellowship Executive Roster"
+          rowClassName="hover:bg-[#FAF8F5]/60 transition-colors"
+          emptyState={
             <div className="bg-white rounded-2xl border border-[#E4E4E7] p-8 text-center text-xs text-[#52525B]">
-              <RefreshCw className="w-5 h-5 animate-spin mx-auto text-[#5B0617] mb-2" />
-              Loading fellowship roster...
+              {presidentRosterError
+                ? 'No roster data available due to backend response above.'
+                : 'No fellowship members match the active search and filter criteria.'}
             </div>
-          ) : presidentRoster.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-[#E4E4E7] p-8 text-center text-xs text-[#52525B]">
-              No fellowship members match the active search and filter criteria.
-            </div>
-          ) : (
-            presidentRoster.map((member) => {
-              const offices = formatExecutiveOffices(member.executiveOffices);
-              return (
-                <div key={member.id} className="bg-white rounded-2xl border border-[#E4E4E7] p-4 shadow-xs space-y-3">
-                  <div className="flex items-center gap-3">
-                    {member.avatarUrl ? (
-                      <img
-                        src={member.avatarUrl}
-                        alt={member.name}
-                        className="w-9 h-9 rounded-full object-cover border border-[#E4E4E7] shrink-0"
-                      />
-                    ) : (
-                      <div className="w-9 h-9 rounded-full bg-[#5B0617] text-white flex items-center justify-center font-bold text-xs uppercase shrink-0">
-                        {(member.name || 'M').charAt(0)}
-                      </div>
-                    )}
-                    <div>
-                      <h3 className="font-serif font-bold text-sm text-[#18181B]">{member.name}</h3>
-                      <p className="text-xs text-[#52525B]">{member.membershipStatus || 'Member'}</p>
+          }
+          renderMobileCard={(member) => {
+            const offices = formatExecutiveOffices(member.executiveOffices);
+            return (
+              <div key={member.id} className="bg-white rounded-2xl border border-[#E4E4E7] p-4 shadow-xs space-y-3">
+                <div className="flex items-center gap-3">
+                  {member.avatarUrl ? (
+                    <img
+                      src={member.avatarUrl}
+                      alt={member.name}
+                      className="w-9 h-9 rounded-full object-cover border border-[#E4E4E7] shrink-0"
+                    />
+                  ) : (
+                    <div className="w-9 h-9 rounded-full bg-[#5B0617] text-white flex items-center justify-center font-bold text-xs uppercase shrink-0">
+                      {(member.name || 'M').charAt(0)}
                     </div>
+                  )}
+                  <div>
+                    <h3 className="font-serif font-bold text-sm text-[#18181B]">{member.name}</h3>
+                    <p className="text-xs text-[#52525B]">{member.membershipStatus || 'Member'}</p>
                   </div>
-
-                  <div className="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-[#E4E4E7]">
-                    <div>
-                      <span className="text-[10px] uppercase font-bold text-[#52525B]">Level & Dept:</span>
-                      <p className="font-semibold text-[#18181B]">
-                        {member.academicLevel || 'N/A'} • {member.department || 'N/A'}
-                      </p>
-                    </div>
-                    <div>
-                      <span className="text-[10px] uppercase font-bold text-[#52525B]">Subgroup:</span>
-                      <p className="font-semibold text-[#5B0617]">{member.subgroup || 'Unassigned'}</p>
-                    </div>
-                    <div className="col-span-2">
-                      <span className="text-[10px] uppercase font-bold text-[#52525B]">Executive Offices:</span>
-                      <p className="font-semibold text-[#18181B]">
-                        {offices.length > 0 ? offices.join(', ') : 'None assigned'}
-                      </p>
-                    </div>
-                  </div>
-
-                  <button
-                    onClick={() => setSelectedRosterMember(member)}
-                    className="w-full py-2 rounded-xl bg-[#FAF8F5] border border-[#E4E4E7] font-semibold text-xs text-[#18181B] cursor-pointer"
-                  >
-                    View Member Profile
-                  </button>
                 </div>
-              );
-            })
-          )}
-        </div>
 
-        {/* Server-Side Pagination Controls */}
-        {presidentTotal > presidentLimit && (
-          <div className="flex items-center justify-between bg-white px-4 py-3 rounded-2xl border border-[#E4E4E7] text-xs">
-            <p className="text-[#52525B]">
-              Page <strong className="text-[#18181B]">{presidentPage}</strong> of{' '}
-              <strong className="text-[#18181B]">{presidentTotalPages}</strong> ({presidentTotal} total members)
-            </p>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setPresidentPage((p) => Math.max(1, p - 1))}
-                disabled={presidentPage <= 1 || isLoadingPresidentRoster}
-                className="p-2 rounded-xl border border-[#E4E4E7] bg-[#FAF8F5] hover:bg-[#F3EFEA] disabled:opacity-40 disabled:cursor-not-allowed"
-                title="Previous Page"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <span className="text-xs font-semibold px-2">
-                Page {presidentPage} of {presidentTotalPages}
-              </span>
-              <button
-                onClick={() => setPresidentPage((p) => Math.min(presidentTotalPages, p + 1))}
-                disabled={presidentPage >= presidentTotalPages || isLoadingPresidentRoster}
-                className="p-2 rounded-xl border border-[#E4E4E7] bg-[#FAF8F5] hover:bg-[#F3EFEA] disabled:opacity-40 disabled:cursor-not-allowed"
-                title="Next Page"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        )}
+                <div className="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-[#E4E4E7]">
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-[#52525B]">Level & Dept:</span>
+                    <p className="font-semibold text-[#18181B]">
+                      {member.academicLevel || 'N/A'} • {member.department || 'N/A'}
+                    </p>
+                  </div>
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-[#52525B]">Subgroup:</span>
+                    <p className="font-semibold text-[#5B0617]">{member.subgroup || 'Unassigned'}</p>
+                  </div>
+                  <div className="col-span-2">
+                    <span className="text-[10px] uppercase font-bold text-[#52525B]">Executive Offices:</span>
+                    <p className="font-semibold text-[#18181B]">
+                      {offices.length > 0 ? offices.join(', ') : 'None assigned'}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => setSelectedRosterMember(member)}
+                  className="w-full py-2 rounded-xl bg-[#FAF8F5] border border-[#E4E4E7] font-semibold text-xs text-[#18181B] cursor-pointer"
+                >
+                  View Member Profile
+                </button>
+              </div>
+            );
+          }}
+          pagination={
+            presidentTotal > presidentLimit
+              ? {
+                  currentPage: presidentPage,
+                  totalPages: presidentTotalPages,
+                  totalItems: presidentTotal,
+                  itemsPerPage: presidentLimit,
+                  onPageChange: (p) => setPresidentPage(p),
+                }
+              : undefined
+          }
+        />
 
         {/* Read-Only Member Inspection Modal for President */}
         {selectedRosterMember && (
@@ -881,10 +927,10 @@ export const AdminMembers: React.FC = () => {
 
         <div className="flex items-center gap-2">
           <span className="px-3.5 py-2 rounded-xl bg-white border border-[#E4E4E7] text-xs font-semibold text-[#18181B] shadow-xs">
-            Total Members: <strong className="text-[#5B0617]">{members.length}</strong>
+            Total Members: <strong className="text-[#5B0617] tabular-nums">{members.length}</strong>
           </span>
           <span className="px-3.5 py-2 rounded-xl bg-white border border-[#E4E4E7] text-xs font-semibold text-[#18181B] shadow-xs">
-            Showing: <strong className="text-emerald-800">{filteredMembers.length}</strong>
+            Showing: <strong className="text-emerald-800 tabular-nums">{filteredMembers.length}</strong>
           </span>
         </div>
       </div>
@@ -951,149 +997,61 @@ export const AdminMembers: React.FC = () => {
 
       </div>
 
-      {/* Directory Table (Desktop) */}
-      <div className="hidden lg:block bg-white rounded-2xl border border-[#E4E4E7] overflow-hidden shadow-sm">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="bg-[#FAF8F5] border-b border-[#E4E4E7] text-[11px] font-bold uppercase tracking-wider text-[#52525B]">
-              <th className="p-3.5 pl-5">Member Name & Email</th>
-              <th className="p-3.5">Level & Dept</th>
-              <th className="p-3.5">Fellowship Role</th>
-              <th className="p-3.5">Subgroup / Unit</th>
-              <th className="p-3.5">Status</th>
-              <th className="p-3.5 text-right pr-5">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[#E4E4E7] text-xs">
-            {paginatedMembers.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="p-8 text-center text-xs text-[#52525B]">
-                  No fellowship members match the active search and filter criteria.
-                </td>
-              </tr>
-            ) : (
-              paginatedMembers.map((member) => (
-                <tr key={member.id} className="hover:bg-[#FAF8F5]/60 transition-colors">
-                  <td className="p-3.5 pl-5">
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-full bg-[#5B0617] text-white flex items-center justify-center font-bold text-xs uppercase shrink-0">
-                        {member.name.charAt(0)}
-                      </div>
-                      <div>
-                        <p className="font-serif font-bold text-sm text-[#18181B]">{member.name}</p>
-                        <p className="text-[11px] text-[#52525B]">{member.email}</p>
-                      </div>
-                    </div>
-                  </td>
-
-                  <td className="p-3.5 text-[#52525B]">
-                    <div className="font-medium text-[#18181B]">{member.level}</div>
-                    <div className="text-[11px] text-[#52525B]">{member.department}</div>
-                  </td>
-
-                  <td className="p-3.5">
-                    <span className="px-2.5 py-1 rounded-lg bg-stone-100 text-[#18181B] font-semibold text-[11px] border border-[#E4E4E7]">
-                      {member.role}
-                    </span>
-                  </td>
-
-                  <td className="p-3.5 font-semibold text-[#5B0617]">
-                    {member.subgroup || 'General Assembly'}
-                  </td>
-
-                  <td className="p-3.5">
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                      member.status === 'Active' 
-                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' 
-                        : 'bg-rose-50 text-rose-800 border border-rose-200'
-                    }`}>
-                      {member.status}
-                    </span>
-                  </td>
-
-                  <td className="p-3.5 text-right pr-5">
-                    <button
-                      onClick={() => handleSelectMember(member)}
-                      className="px-3 py-1.5 rounded-lg bg-[#FAF8F5] hover:bg-[#F3EFEA] border border-[#E4E4E7] font-semibold text-xs text-[#18181B] cursor-pointer"
-                    >
-                      Manage
-                    </button>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Mobile Stacked Member Cards */}
-      <div className="lg:hidden space-y-3">
-        {paginatedMembers.length === 0 ? (
+      {/* Directory Table */}
+      <DataTable<AdminMember>
+        data={paginatedMembers}
+        columns={memberColumns}
+        keyExtractor={(member) => member.id}
+        ariaLabel="Fellowship Members Directory"
+        rowClassName="hover:bg-[#FAF8F5]/60 transition-colors"
+        emptyState={
           <div className="bg-white rounded-2xl border border-[#E4E4E7] p-8 text-center text-xs text-[#52525B]">
             No fellowship members match the active search and filter criteria.
           </div>
-        ) : (
-          paginatedMembers.map((member) => (
-            <div key={member.id} className="bg-white rounded-2xl border border-[#E4E4E7] p-4 shadow-xs space-y-3">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-full bg-[#5B0617] text-white flex items-center justify-center font-bold text-xs uppercase shrink-0">
-                  {member.name.charAt(0)}
-                </div>
-                <div>
-                  <h3 className="font-serif font-bold text-sm text-[#18181B]">{member.name}</h3>
-                  <p className="text-xs text-[#52525B]">{member.email}</p>
-                </div>
+        }
+        renderMobileCard={(member) => (
+          <div key={member.id} className="bg-white rounded-2xl border border-[#E4E4E7] p-4 shadow-xs space-y-3">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-full bg-[#5B0617] text-white flex items-center justify-center font-bold text-xs uppercase shrink-0">
+                {member.name.charAt(0)}
               </div>
-
-              <div className="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-[#E4E4E7]">
-                <div>
-                  <span className="text-[10px] uppercase font-bold text-[#52525B]">Level & Dept:</span>
-                  <p className="font-semibold text-[#18181B]">{member.level} • {member.department}</p>
-                </div>
-                <div>
-                  <span className="text-[10px] uppercase font-bold text-[#52525B]">Subgroup:</span>
-                  <p className="font-semibold text-[#5B0617]">{member.subgroup || 'General Assembly'}</p>
-                </div>
+              <div>
+                <h3 className="font-serif font-bold text-sm text-[#18181B]">{member.name}</h3>
+                <p className="text-xs text-[#52525B]">{member.email}</p>
               </div>
-
-              <button
-                onClick={() => handleSelectMember(member)}
-                className="w-full py-2 rounded-xl bg-[#FAF8F5] border border-[#E4E4E7] font-semibold text-xs text-[#18181B] cursor-pointer"
-              >
-                Inspect & Manage Member
-              </button>
             </div>
-          ))
-        )}
-      </div>
 
-      {/* Pagination Controls */}
-      {filteredMembers.length > pageSize && (
-        <div className="flex items-center justify-between bg-white px-4 py-3 rounded-2xl border border-[#E4E4E7] text-xs">
-          <p className="text-[#52525B]">
-            Showing <strong className="text-[#18181B]">{(page - 1) * pageSize + 1}</strong> to <strong className="text-[#18181B]">{Math.min(page * pageSize, filteredMembers.length)}</strong> of <strong className="text-[#18181B]">{filteredMembers.length}</strong> members
-          </p>
-          <div className="flex items-center gap-2">
+            <div className="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-[#E4E4E7]">
+              <div>
+                <span className="text-[10px] uppercase font-bold text-[#52525B]">Level & Dept:</span>
+                <p className="font-semibold text-[#18181B]">{member.level} • {member.department}</p>
+              </div>
+              <div>
+                <span className="text-[10px] uppercase font-bold text-[#52525B]">Subgroup:</span>
+                <p className="font-semibold text-[#5B0617]">{member.subgroup || 'General Assembly'}</p>
+              </div>
+            </div>
+
             <button
-              onClick={() => setPage(p => Math.max(1, p - 1))}
-              disabled={page === 1}
-              className="p-2 rounded-xl border border-[#E4E4E7] bg-[#FAF8F5] hover:bg-[#F3EFEA] disabled:opacity-40 disabled:cursor-not-allowed"
-              title="Previous Page"
+              onClick={() => handleSelectMember(member)}
+              className="w-full py-2 rounded-xl bg-[#FAF8F5] border border-[#E4E4E7] font-semibold text-xs text-[#18181B] cursor-pointer"
             >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <span className="text-xs font-semibold px-2">Page {page} of {totalPages}</span>
-            <button
-              onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-              disabled={page === totalPages}
-              className="p-2 rounded-xl border border-[#E4E4E7] bg-[#FAF8F5] hover:bg-[#F3EFEA] disabled:opacity-40 disabled:cursor-not-allowed"
-              title="Next Page"
-            >
-              <ChevronRight className="w-4 h-4" />
+              Inspect & Manage Member
             </button>
           </div>
-        </div>
-      )}
+        )}
+        pagination={
+          filteredMembers.length > pageSize
+            ? {
+                currentPage: page,
+                totalPages: totalPages,
+                totalItems: filteredMembers.length,
+                itemsPerPage: pageSize,
+                onPageChange: (p) => setPage(p),
+              }
+            : undefined
+        }
+      />
 
       {/* Member Inspection & Management Modal */}
       {selectedMember && (

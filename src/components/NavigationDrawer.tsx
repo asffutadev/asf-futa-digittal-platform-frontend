@@ -26,7 +26,7 @@ import {
   ChevronRight
 } from 'lucide-react';
 import { UserProfile } from '../types';
-import { isAuthorizedAdminRole, resolveUserAdminRoles } from '../types/adminTypes';
+import { isAuthorizedAdminRole, resolveAdminPortalRoles } from '../types/adminTypes';
 
 interface NavigationDrawerProps {
   isOpen: boolean;
@@ -59,7 +59,7 @@ export default function NavigationDrawer({
 
   if (!isOpen) return null;
 
-  const resolvedAdminRoles = resolveUserAdminRoles(currentUser);
+  const resolvedAdminRoles = resolveAdminPortalRoles(currentUser);
   const hasAdminAccess = resolvedAdminRoles.length > 0;
 
   const handleNavClick = (path: string) => {
@@ -153,13 +153,8 @@ export default function NavigationDrawer({
             onClick={() => handleNavClick('/profile')}
             className="flex items-center gap-3.5 group cursor-pointer relative z-10 bg-white/10 hover:bg-white/15 p-2.5 rounded-2xl border border-white/15 transition-all active:scale-[0.99]"
           >
-            <div className="relative">
-              <div className="bg-gradient-to-tr from-amber-400/30 to-white/30 p-0.5 rounded-2xl shadow-xs">
-                <div className="bg-[#5B0617] w-12 h-12 rounded-xl flex items-center justify-center border border-white/20 text-white group-hover:scale-105 transition-transform">
-                  <User className="w-6 h-6 text-white" />
-                </div>
-              </div>
-              <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 bg-emerald-500 border-2 border-[#7A1F2B] rounded-full" />
+            <div className="w-12 h-12 rounded-xl bg-[#5B0617] flex items-center justify-center border border-white/20 text-white shrink-0 group-hover:scale-105 transition-transform shadow-xs">
+              <User className="w-6 h-6 text-white" />
             </div>
 
             <div className="min-w-0 flex-1">
@@ -226,10 +221,9 @@ export default function NavigationDrawer({
               <p className="text-[10px] font-bold tracking-wider text-[var(--color-text-secondary)] uppercase px-3 pb-1.5 opacity-75">
                 Executive Portal
               </p>
-              <div className="p-1 bg-[#FAF8F5] rounded-xl border border-[#E4E4E7] shadow-xs">
                 <button
                   onClick={handleAdminClick}
-                  className="w-full flex items-center justify-between gap-3 bg-[#7A1F2B] hover:bg-[#5B0617] text-white rounded-lg px-3.5 py-2.5 transition-all group shadow-2xs text-left cursor-pointer"
+                  className="w-full flex items-center justify-between gap-3 bg-[#7A1F2B] hover:bg-[#5B0617] text-white rounded-xl px-3.5 py-2.5 transition-all group shadow-2xs text-left cursor-pointer"
                   id="drawer-admin-shortcut-btn"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -243,7 +237,6 @@ export default function NavigationDrawer({
                   </div>
                   <ChevronRight className="w-4 h-4 text-white/70 group-hover:translate-x-0.5 transition-all shrink-0" />
                 </button>
-              </div>
             </div>
           )}
         </nav>

@@ -146,4 +146,28 @@ describe('bibleService', () => {
 
     await expect(bibleService.getChapter('GEN', 1, 'KJV')).rejects.toThrow('Network offline');
   });
+  it('gracefully falls back to mock books when GET /api/bible/books returns 401 NO_SESSION', async () => {
+    APP_CONFIG.features.useMockServices = false;
+    vi.spyOn(apiClient, 'get').mockRejectedValueOnce({
+      statusCode: 401,
+      code: 'NO_SESSION',
+      message: 'Not authenticated'
+    });
+    const books = await bibleService.getBooks('kjv');
+    expect(books.length).toBeGreaterThan(0);
+  });
+
+  it('gracefully falls back to prebundled chapter when GET /api/bible/:version/:book/:chapter returns 401 NO_SESSION', async () => {
+    APP_CONFIG.features.useMockServices = false;
+    vi.spyOn(apiClient, 'get').mockRejectedValueOnce({
+      statusCode: 401,
+      code: 'NO_SESSION',
+      message: 'Not authenticated'
+    });
+    const chapter = await bibleService.getChapter('genesis', 1, 'kjv');
+    expect(chapter).not.toBeNull();
+    expect(chapter?.number).toBe(1);
+    expect(chapter?.verses.length).toBeGreaterThan(0);
+    expect(chapter?.verses[0].text).toContain('In the beginning');
+  });
 });

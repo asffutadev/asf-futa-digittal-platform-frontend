@@ -128,19 +128,19 @@ export const ADMIN_NAV_ITEMS: NavItem[] = [
     category: 'fs'
   },
   {
-    id: 'fs-teachers',
-    label: 'FS Facilitators',
-    path: '/admin/fs/teachers',
-    icon: UserCheck,
-    requiredPermission: 'fs.teachers.assign',
-    category: 'fs'
-  },
-  {
     id: 'fs-classes',
-    label: 'FS Classes & Levels',
+    label: 'FS Classes',
     path: '/admin/fs/classes',
     icon: Layers,
     requiredPermission: 'fs.classes.manage',
+    category: 'fs'
+  },
+  {
+    id: 'fs-teachers',
+    label: 'FS Teachers',
+    path: '/admin/fs/teachers',
+    icon: UserCheck,
+    requiredPermission: 'fs.teachers.assign',
     category: 'fs'
   },
   {
@@ -149,14 +149,6 @@ export const ADMIN_NAV_ITEMS: NavItem[] = [
     path: '/admin/fs/materials',
     icon: BookMarked,
     requiredPermission: 'fs.materials.manage',
-    category: 'fs'
-  },
-  {
-    id: 'fs-activity',
-    label: 'FS Activity Logs',
-    path: '/admin/fs/activity',
-    icon: Clock,
-    requiredPermission: 'fs.students.view',
     category: 'fs'
   },
   // Executive Governance & Continuity

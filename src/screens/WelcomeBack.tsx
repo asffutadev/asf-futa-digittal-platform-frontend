@@ -34,6 +34,11 @@ export default function WelcomeBack({ onLoginSuccess }: WelcomeBackProps) {
 
     let isSubscribed = true;
 
+    // Immediately scrub sensitive magic-link token and email from browser URL bar / history
+    if (location.search && typeof window !== 'undefined' && window.history?.replaceState) {
+      window.history.replaceState(window.history.state, '', location.pathname);
+    }
+
     const runAuthSequence = async () => {
       try {
         if (isSubscribed) {

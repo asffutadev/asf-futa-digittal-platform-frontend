@@ -5,6 +5,7 @@
 
 import { useState, useEffect } from 'react';
 import { UserRole } from '../../types';
+import { APP_CONFIG } from '../../config/app.config';
 
 export interface DevState {
   isOfflineSimulated: boolean;
@@ -17,6 +18,15 @@ export interface DevState {
 const STORAGE_KEY = 'asf_dev_state';
 
 const initialDevState: DevState = (() => {
+  if (!APP_CONFIG.features.enableDevSimulations) {
+    return {
+      isOfflineSimulated: false,
+      isRestrictedSimulated: false,
+      isEmptyStateSimulated: false,
+      simulatedRoleOverride: null,
+      isDevDrawerOpen: false,
+    };
+  }
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
     return saved ? JSON.parse(saved) : {
@@ -41,6 +51,9 @@ let currentDevState: DevState = initialDevState;
 const listeners = new Set<(state: DevState) => void>();
 
 function notify() {
+  if (!APP_CONFIG.features.enableDevSimulations) {
+    return;
+  }
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(currentDevState));
   } catch {
@@ -53,6 +66,9 @@ export const devStateStore = {
   getState: (): DevState => currentDevState,
 
   setState: (partial: Partial<DevState>) => {
+    if (!APP_CONFIG.features.enableDevSimulations) {
+      return;
+    }
     currentDevState = { ...currentDevState, ...partial };
     notify();
   },

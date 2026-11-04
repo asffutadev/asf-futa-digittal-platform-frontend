@@ -7,6 +7,7 @@ import React, { useState, useEffect } from 'react';
 import { useOutletContext, useNavigate, useSearchParams } from 'react-router-dom';
 import { AdminContextType } from './AdminLayout';
 import { StatusBadge } from '../../components/admin/StatusBadge';
+import { DataTable, TableColumn } from '../../components/common/table';
 import { ContentStatus, ContentType, AdminContentItem } from '../../types/adminTypes';
 import { 
   Search, 
@@ -134,6 +135,115 @@ export const AdminContentLibrary: React.FC = () => {
     return matchesTab && matchesType && matchesSearch;
   });
 
+  const contentColumns: TableColumn<AdminContentItem>[] = [
+    {
+      id: 'title',
+      header: 'Lesson & Title',
+      headerClassName: 'pl-5',
+      className: 'pl-5',
+      cell: (item) => (
+        <div className="space-y-0.5">
+          <div className="flex items-center gap-1.5 text-[10px] font-bold text-[#5B0617]">
+            {item.type === 'Announcement' ? (
+              <>
+                <span>ANNOUNCEMENT</span>
+                <span>•</span>
+                <span className="text-[#52525B]">{item.category || 'General'}</span>
+              </>
+            ) : (
+              <>
+                <span>LESSON {item.lessonNumber || 1}</span>
+                <span>•</span>
+                <span className="text-[#52525B]">{item.type}</span>
+              </>
+            )}
+          </div>
+          <p
+            className="font-serif font-bold text-sm text-[#18181B] hover:text-[#5B0617] cursor-pointer"
+            onClick={() => navigate(`/admin/content/preview/${item.id}`)}
+          >
+            {item.title}
+          </p>
+        </div>
+      ),
+    },
+    {
+      id: 'scripture',
+      header: 'Key Scripture',
+      className: 'font-medium text-[#18181B] max-w-xs truncate',
+      cell: (item) =>
+        item.type === 'Announcement'
+          ? (item.summary || item.introduction || 'Publicity Notice')
+          : (item.keyScripture || 'Matthew 5:1-12'),
+    },
+    {
+      id: 'preparedBy',
+      header: 'Prepared By',
+      cell: (item) => (
+        <div>
+          <p className="font-medium text-[#18181B]">{item.author}</p>
+          <p className="text-[10px] text-[#52525B]">
+            {item.authorRole || (item.type === 'Announcement' ? 'Publicity Coordinator' : 'Bible Study Coordinator')}
+          </p>
+        </div>
+      ),
+    },
+    {
+      id: 'status',
+      header: 'Status',
+      cell: (item) => <StatusBadge status={item.status} size="sm" />,
+    },
+    {
+      id: 'date',
+      header: 'Date',
+      className: 'text-[#52525B] whitespace-nowrap',
+      cell: (item) => item.date || 'Jan 2026',
+    },
+    {
+      id: 'actions',
+      header: 'Actions',
+      align: 'right',
+      headerClassName: 'pr-5',
+      className: 'pr-5 whitespace-nowrap',
+      cell: (item) => (
+        <div className="flex items-center justify-end gap-1.5">
+          <button
+            onClick={() => navigate(`/admin/content/preview/${item.id}`)}
+            className="p-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-[#18181B] transition-colors"
+            title="Preview Member Experience"
+          >
+            <Eye className="w-3.5 h-3.5" />
+          </button>
+
+          <button
+            onClick={() => navigate(`/admin/content/edit/${item.id}`)}
+            className="p-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-[#18181B] transition-colors"
+            title="Edit Content"
+          >
+            <FileEdit className="w-3.5 h-3.5" />
+          </button>
+
+          {item.status !== 'Published' && (
+            <button
+              onClick={() => setPublishModalItem(item)}
+              className="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-[11px] transition-colors"
+            >
+              Publish / Schedule
+            </button>
+          )}
+
+          <button
+            onClick={() => setDeleteModalItem(item)}
+            className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 transition-colors"
+            title="Archive / Delete"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="space-y-6" id="admin-content-library-screen">
       
@@ -147,7 +257,7 @@ export const AdminContentLibrary: React.FC = () => {
               {activeRole === 'Publicity Coordinator' ? 'Announcements & Publications' : 'Bible Study Outlines'}
             </span>
           </div>
-          <h1 className="text-xl sm:text-2xl font-serif font-bold text-[#18181B] tracking-tight">
+          <h1 className="text-xl sm:text-2xl font-bold text-[#18181B] tracking-tight">
             {activeRole === 'Publicity Coordinator' ? 'Announcements & Fellowship News' : 'Bible Study Content Library'}
           </h1>
           <p className="text-xs sm:text-sm text-[#52525B] mt-0.5">
@@ -246,170 +356,70 @@ export const AdminContentLibrary: React.FC = () => {
       </div>
 
       {/* Content Table / Cards Container */}
-      {filteredItems.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-[#E4E4E7] p-12 text-center space-y-3">
-          <BookOpen className="w-10 h-10 text-stone-400 mx-auto" />
-          <p className="font-serif font-bold text-base text-[#18181B]">No Outlines Found</p>
-          <p className="text-xs text-[#52525B] max-w-sm mx-auto">
-            There are no items matching your criteria. Try adjusting search terms or upload a new Bible Study PDF.
-          </p>
-        </div>
-      ) : (
-        <>
-          {/* DESKTOP DATA TABLE */}
-          <div className="hidden lg:block bg-white rounded-2xl border border-[#E4E4E7] overflow-hidden shadow-sm">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-[#FAF8F5] border-b border-[#E4E4E7] text-[11px] font-bold uppercase tracking-wider text-[#52525B]">
-                  <th className="p-3.5 pl-5">Lesson & Title</th>
-                  <th className="p-3.5">Key Scripture</th>
-                  <th className="p-3.5">Prepared By</th>
-                  <th className="p-3.5">Status</th>
-                  <th className="p-3.5">Date</th>
-                  <th className="p-3.5 text-right pr-5">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E4E4E7] text-xs">
-                {filteredItems.map((item) => (
-                  <tr key={item.id} className="hover:bg-[#FAF8F5]/60 transition-colors">
-                    <td className="p-3.5 pl-5">
-                      <div className="space-y-0.5">
-                        <div className="flex items-center gap-1.5 text-[10px] font-bold text-[#5B0617]">
-                          {item.type === 'Announcement' ? (
-                            <>
-                              <span>ANNOUNCEMENT</span>
-                              <span>•</span>
-                              <span className="text-[#52525B]">{item.category || 'General'}</span>
-                            </>
-                          ) : (
-                            <>
-                              <span>LESSON {item.lessonNumber || 1}</span>
-                              <span>•</span>
-                              <span className="text-[#52525B]">{item.type}</span>
-                            </>
-                          )}
-                        </div>
-                        <p 
-                          className="font-serif font-bold text-sm text-[#18181B] hover:text-[#5B0617] cursor-pointer" 
-                          onClick={() => navigate(`/admin/content/preview/${item.id}`)}
-                        >
-                          {item.title}
-                        </p>
-                      </div>
-                    </td>
-
-                    <td className="p-3.5 font-medium text-[#18181B] max-w-xs truncate">
-                      {item.type === 'Announcement'
-                        ? (item.summary || item.introduction || 'Publicity Notice')
-                        : (item.keyScripture || 'Matthew 5:1-12')}
-                    </td>
-
-                    <td className="p-3.5">
-                      <p className="font-medium text-[#18181B]">{item.author}</p>
-                      <p className="text-[10px] text-[#52525B]">{item.authorRole || (item.type === 'Announcement' ? 'Publicity Coordinator' : 'Bible Study Coordinator')}</p>
-                    </td>
-
-                    <td className="p-3.5">
-                      <StatusBadge status={item.status} size="sm" />
-                    </td>
-
-                    <td className="p-3.5 text-[#52525B] whitespace-nowrap">
-                      {item.date || 'Jan 2026'}
-                    </td>
-
-                    <td className="p-3.5 text-right pr-5 whitespace-nowrap">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          onClick={() => navigate(`/admin/content/preview/${item.id}`)}
-                          className="p-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-[#18181B] transition-colors"
-                          title="Preview Member Experience"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                        </button>
-
-                        <button
-                          onClick={() => navigate(`/admin/content/edit/${item.id}`)}
-                          className="p-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-[#18181B] transition-colors"
-                          title="Edit Content"
-                        >
-                          <FileEdit className="w-3.5 h-3.5" />
-                        </button>
-
-                        {item.status !== 'Published' && (
-                          <button
-                            onClick={() => setPublishModalItem(item)}
-                            className="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-[11px] transition-colors"
-                          >
-                            Publish / Schedule
-                          </button>
-                        )}
-
-                        <button
-                          onClick={() => setDeleteModalItem(item)}
-                          className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 transition-colors"
-                          title="Archive / Delete"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      <DataTable<AdminContentItem>
+        data={filteredItems}
+        columns={contentColumns}
+        keyExtractor={(item) => item.id}
+        tableClassName="content-library-table w-full text-left border-collapse"
+        rowClassName="hover:bg-[#FAF8F5]/60 transition-colors"
+        tbodyClassName="divide-y divide-[#E4E4E7] text-xs"
+        ariaLabel="Bible Study Content Library"
+        emptyState={
+          <div className="bg-white rounded-2xl border border-[#E4E4E7] p-12 text-center space-y-3">
+            <BookOpen className="w-10 h-10 text-stone-400 mx-auto" />
+            <p className="font-serif font-bold text-base text-[#18181B]">No Outlines Found</p>
+            <p className="text-xs text-[#52525B] max-w-sm mx-auto">
+              There are no items matching your criteria. Try adjusting search terms or upload a new Bible Study PDF.
+            </p>
           </div>
-
-          {/* MOBILE STACKED CARDS */}
-          <div className="lg:hidden space-y-3">
-            {filteredItems.map((item) => (
-              <div key={item.id} className="bg-white rounded-2xl border border-[#E4E4E7] p-4 shadow-xs space-y-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <StatusBadge status={item.status} size="sm" />
-                      <span className="text-[11px] font-bold text-[#5B0617]">
-                        {item.type === 'Announcement' ? (item.category || 'NOTICE') : `LESSON ${item.lessonNumber || 1}`}
-                      </span>
-                    </div>
-                    <h3 className="font-serif font-bold text-base text-[#18181B]">
-                      {item.title}
-                    </h3>
-                    <p className="text-xs text-[#52525B]">
-                      {item.type === 'Announcement' ? 'Notice: ' : 'Scripture: '}
-                      <strong className="text-[#18181B]">
-                        {item.type === 'Announcement' ? (item.summary || item.introduction || 'Publicity Notice') : (item.keyScripture || 'Matthew 5:1-12')}
-                      </strong>
-                    </p>
-                  </div>
+        }
+        renderMobileCard={(item) => (
+          <div key={item.id} className="bg-white rounded-2xl border border-[#E4E4E7] p-4 shadow-xs space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <StatusBadge status={item.status} size="sm" />
+                  <span className="text-[11px] font-bold text-[#5B0617]">
+                    {item.type === 'Announcement' ? (item.category || 'NOTICE') : `LESSON ${item.lessonNumber || 1}`}
+                  </span>
                 </div>
-
-                <div className="text-xs text-[#52525B] pt-2 border-t border-[#E4E4E7] flex items-center justify-between">
-                  <span>Prepared: <strong className="text-[#18181B] font-medium">{item.author}</strong></span>
-                  <span>{item.date || 'Jan 2026'}</span>
-                </div>
-
-                <div className="flex items-center gap-2 pt-2">
-                  <button
-                    onClick={() => navigate(`/admin/content/preview/${item.id}`)}
-                    className="flex-1 py-2 rounded-xl bg-[#FAF8F5] border border-[#E4E4E7] text-xs font-semibold text-[#18181B] flex items-center justify-center gap-1.5"
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    <span>Preview</span>
-                  </button>
-
-                  <button
-                    onClick={() => navigate(`/admin/content/edit/${item.id}`)}
-                    className="flex-1 py-2 rounded-xl bg-[#5B0617] text-white text-xs font-semibold flex items-center justify-center gap-1.5"
-                  >
-                    <FileEdit className="w-3.5 h-3.5" />
-                    <span>Edit</span>
-                  </button>
-                </div>
+                <h3 className="font-serif font-bold text-base text-[#18181B]">
+                  {item.title}
+                </h3>
+                <p className="text-xs text-[#52525B]">
+                  {item.type === 'Announcement' ? 'Notice: ' : 'Scripture: '}
+                  <strong className="text-[#18181B]">
+                    {item.type === 'Announcement' ? (item.summary || item.introduction || 'Publicity Notice') : (item.keyScripture || 'Matthew 5:1-12')}
+                  </strong>
+                </p>
               </div>
-            ))}
+            </div>
+
+            <div className="text-xs text-[#52525B] pt-2 border-t border-[#E4E4E7] flex items-center justify-between">
+              <span>Prepared: <strong className="text-[#18181B] font-medium">{item.author}</strong></span>
+              <span>{item.date || 'Jan 2026'}</span>
+            </div>
+
+            <div className="flex items-center gap-2 pt-2">
+              <button
+                onClick={() => navigate(`/admin/content/preview/${item.id}`)}
+                className="flex-1 py-2 rounded-xl bg-[#FAF8F5] border border-[#E4E4E7] text-xs font-semibold text-[#18181B] flex items-center justify-center gap-1.5"
+              >
+                <Eye className="w-3.5 h-3.5" />
+                <span>Preview</span>
+              </button>
+
+              <button
+                onClick={() => navigate(`/admin/content/edit/${item.id}`)}
+                className="flex-1 py-2 rounded-xl bg-[#5B0617] text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+              >
+                <FileEdit className="w-3.5 h-3.5" />
+                <span>Edit</span>
+              </button>
+            </div>
           </div>
-        </>
-      )}
+        )}
+      />
 
       {/* ========================================================= */}
       {/* 1. PDF UPLOAD & AI EXTRACTION MODAL */}

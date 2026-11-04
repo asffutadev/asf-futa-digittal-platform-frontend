@@ -30,17 +30,24 @@ export function useWebsiteContent(): WebsiteCopyModel {
 /**
  * Hook to retrieve the full published website configuration,
  * including ordered sections and copy for the public landing page.
+ *
+ * Priority:
+ * 1. Fresh successful GET /api/content/website
+ * 2. Previously cached published CMS configuration, if the fresh request fails
+ * 3. Explicit loading/error state (config === null) if neither exists
  */
 export function useWebsiteConfiguration(): {
-  config: WebsiteConfiguration;
+  config: WebsiteConfiguration | null;
   sections: DynamicWebsiteSection[];
   copy: WebsiteCopyModel;
   isLoading: boolean;
   error: string | null;
   refresh: () => Promise<void>;
 } {
-  const [config, setConfig] = useState<WebsiteConfiguration>(() => websiteContentService.getPublishedConfig());
-  const [isLoading, setIsLoading] = useState(false);
+  const [config, setConfig] = useState<WebsiteConfiguration | null>(() =>
+    websiteContentService.getCachedPublishedConfig()
+  );
+  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
   const fetchConfig = async () => {
@@ -51,6 +58,10 @@ export function useWebsiteConfiguration(): {
       setConfig(data);
     } catch (err: any) {
       console.warn('[useWebsiteConfiguration] Failed to fetch published config:', err);
+      const cached = websiteContentService.getCachedPublishedConfig();
+      if (cached) {
+        setConfig(prev => prev ?? cached);
+      }
       setError(err?.message || 'Failed to load website configuration');
     } finally {
       setIsLoading(false);
@@ -61,20 +72,25 @@ export function useWebsiteConfiguration(): {
     fetchConfig();
 
     const unsubscribe = websiteContentService.subscribe(() => {
-      setConfig(websiteContentService.getPublishedConfig());
+      const cached = websiteContentService.getCachedPublishedConfig();
+      if (cached) {
+        setConfig(cached);
+      }
     });
     return unsubscribe;
   }, []);
 
+  const activeCopy = config?.copy ?? websiteContentService.getCopy();
+
   // Return visible sections sorted by order
-  const sortedSections = [...(config.sections || [])]
+  const sortedSections = [...(config?.sections || [])]
     .filter(s => s.isVisible)
     .sort((a, b) => (a.order || 0) - (b.order || 0));
 
   return {
     config,
     sections: sortedSections,
-    copy: config.copy,
+    copy: activeCopy,
     isLoading,
     error,
     refresh: fetchConfig

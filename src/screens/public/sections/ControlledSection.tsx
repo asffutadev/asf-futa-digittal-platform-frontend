@@ -6,6 +6,7 @@
 import React from 'react';
 import { DynamicWebsiteSection } from '../../../types/websiteCopy';
 import { ImageWithFallback } from '../../../components/common/ImageWithFallback';
+import { getSafeAnchorProps, sanitizeUrl } from '../../../utils/security';
 import { 
   ArrowRight, 
   Sparkles, 
@@ -96,7 +97,7 @@ export const ControlledSection: React.FC<ControlledSectionProps> = ({ section })
               )}
               {showCta && ctaLink && (
                 <a
-                  href={ctaLink}
+                  {...getSafeAnchorProps(ctaLink)}
                   className={`inline-flex items-center gap-2 px-6 py-3 rounded-xl font-medium text-sm transition-all duration-200 shadow-sm ${
                     isBrand 
                       ? 'bg-amber-400 text-[#5B0617] hover:bg-amber-300 font-bold' 
@@ -131,7 +132,7 @@ export const ControlledSection: React.FC<ControlledSectionProps> = ({ section })
               {showCta && (
                 <div className="mt-6">
                   <a
-                    href={ctaLink || '#/bible'}
+                    {...getSafeAnchorProps(ctaLink || '#/bible')}
                     className="inline-flex items-center gap-2 text-sm font-semibold text-[#5B0617] hover:underline"
                   >
                     {ctaText || 'Read in Bible'}
@@ -242,7 +243,7 @@ export const ControlledSection: React.FC<ControlledSectionProps> = ({ section })
               {showCta && (
                 <div className="shrink-0">
                   <a
-                    href={ctaLink}
+                    {...getSafeAnchorProps(ctaLink)}
                     className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#5B0617] text-white text-sm font-medium hover:bg-[#480512] transition-colors shadow-sm"
                   >
                     {ctaText}
@@ -286,7 +287,7 @@ export const ControlledSection: React.FC<ControlledSectionProps> = ({ section })
                 )}
                 {showCta && ctaLink && (
                   <a
-                    href={ctaLink}
+                    {...getSafeAnchorProps(ctaLink)}
                     className={`inline-flex items-center gap-2 px-6 py-3 rounded-xl font-medium text-sm transition-all duration-200 shadow-sm ${
                       isBrand 
                         ? 'bg-amber-400 text-[#5B0617] hover:bg-amber-300 font-bold' 

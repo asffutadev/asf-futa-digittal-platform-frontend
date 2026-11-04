@@ -45,9 +45,15 @@ export class ApiClient {
       if (data?.error?.code) {
         errorCode = data.error.code;
         errorMessage = data.error.message || errorMessage;
-        errorDetails = data.error.details;
+        errorDetails =
+          data.error.details !== undefined && data.error.details !== null
+            ? data.error.details
+            : data.data ?? (data.rows || data.validationErrors || data.status ? data : data.error.details);
       } else if (data?.message) {
         errorMessage = data.message;
+        errorDetails = data.details ?? data.data ?? (data.rows || data.validationErrors || data.status ? data : undefined);
+      } else if (data && typeof data === 'object') {
+        errorDetails = data.data ?? data;
       }
     } catch {
       // Body was not JSON

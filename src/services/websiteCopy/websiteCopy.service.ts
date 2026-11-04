@@ -9,7 +9,8 @@ import {
   WebsiteConfiguration,
   ControlledSectionType,
   CORE_SECTION_KEYS,
-  CoreSectionKey
+  CoreSectionKey,
+  isCoreWebsiteSection
 } from '../../types/websiteCopy';
 import { apiClient } from '../api/client';
 import { APP_CONFIG } from '../../config/app.config';
@@ -159,85 +160,171 @@ export const INITIAL_WEBSITE_CONFIG: WebsiteConfiguration = {
   publishedAt: '2026-09-06T00:00:00.000Z'
 };
 
+export const EMPTY_WEBSITE_COPY: WebsiteCopyModel = {
+  hero: {
+    headline: '',
+    supportingText: '',
+    primaryCtaText: '',
+    secondaryCtaText: ''
+  },
+  about: {
+    headline: '',
+    description: '',
+    worshipTitle: '',
+    worshipDesc: '',
+    learnTitle: '',
+    learnDesc: '',
+    prayTitle: '',
+    prayDesc: '',
+    lifeTitle: '',
+    lifeDesc: ''
+  },
+  life: {
+    heading: '',
+    supportingCopy: '',
+    lifeAtAsfHeading: '',
+    lifeAtAsfSubheading: ''
+  },
+  visit: {
+    headline: '',
+    subheading: '',
+    introText: '',
+    step1Title: '',
+    step1Desc: '',
+    step2Title: '',
+    step2Desc: '',
+    step3Title: '',
+    step3Desc: '',
+    visitHeadline: '',
+    visitSubheading: '',
+    locationName: '',
+    mainGatheringName: '',
+    serviceTime: '',
+    serviceVenue: '',
+    directionsCtaText: ''
+  },
+  cta: {
+    heading: '',
+    text: '',
+    ctaButtonText: ''
+  },
+  lastUpdated: '',
+  updatedBy: '',
+  version: 1
+};
+
+export function createEmptyWebsiteConfig(): WebsiteConfiguration {
+  return {
+    id: 'asf-website-empty',
+    version: 0,
+    status: 'published',
+    copy: {
+      hero: { ...EMPTY_WEBSITE_COPY.hero },
+      about: { ...EMPTY_WEBSITE_COPY.about },
+      life: { ...EMPTY_WEBSITE_COPY.life },
+      visit: { ...EMPTY_WEBSITE_COPY.visit },
+      cta: { ...EMPTY_WEBSITE_COPY.cta },
+      lastUpdated: '',
+      updatedBy: '',
+      version: 0
+    },
+    sections: [],
+    lastUpdated: '',
+    updatedBy: ''
+  };
+}
+
+function normalizeCmsCopySlice<T extends object>(
+  emptySlice: T,
+  rawSlice: Record<string, any> | null | undefined
+): T {
+  const result: Record<string, any> = { ...(emptySlice as Record<string, any>) };
+  if (rawSlice && typeof rawSlice === 'object') {
+    for (const key of Object.keys(rawSlice)) {
+      const value = rawSlice[key];
+      result[key] = value === null || value === undefined ? '' : value;
+    }
+  }
+  return result as T;
+}
+
 /**
- * Normalizes backend response or storage object into a strongly typed WebsiteConfiguration.
+ * Normalizes backend CMS response or cached CMS object into a WebsiteConfiguration
+ * WITHOUT merging DEFAULT_WEBSITE_COPY or injecting DEFAULT_WEBSITE_SECTIONS.
  */
-function normalizeWebsiteConfiguration(data: any): WebsiteConfiguration {
-  if (!data) return { ...INITIAL_WEBSITE_CONFIG };
+export function normalizeWebsiteConfiguration(data: any): WebsiteConfiguration {
+  if (!data || typeof data !== 'object') {
+    return createEmptyWebsiteConfig();
+  }
 
-  const raw = data.data || data;
-  const rawCopy = raw.copy || raw;
+  const raw = data.data && typeof data.data === 'object' ? data.data : data;
+  const rawCopy = raw.copy && typeof raw.copy === 'object' ? raw.copy : {};
 
-  const mergedCopy: WebsiteCopyModel = {
-    hero: { ...DEFAULT_WEBSITE_COPY.hero, ...(rawCopy.hero || {}) },
-    about: { ...DEFAULT_WEBSITE_COPY.about, ...(rawCopy.about || {}) },
-    life: { ...DEFAULT_WEBSITE_COPY.life, ...(rawCopy.life || {}) },
-    visit: { ...DEFAULT_WEBSITE_COPY.visit, ...(rawCopy.visit || {}) },
-    cta: { ...DEFAULT_WEBSITE_COPY.cta, ...(rawCopy.cta || {}) },
-    lastUpdated: rawCopy.lastUpdated || raw.lastUpdated || new Date().toISOString(),
-    updatedBy: rawCopy.updatedBy || raw.updatedBy || 'Publicity Coordinator',
-    version: raw.version || rawCopy.version || 1
+  const normalizedCopy: WebsiteCopyModel = {
+    hero: normalizeCmsCopySlice(EMPTY_WEBSITE_COPY.hero, rawCopy.hero),
+    about: normalizeCmsCopySlice(EMPTY_WEBSITE_COPY.about, rawCopy.about),
+    life: normalizeCmsCopySlice(EMPTY_WEBSITE_COPY.life, rawCopy.life),
+    visit: normalizeCmsCopySlice(EMPTY_WEBSITE_COPY.visit, rawCopy.visit),
+    cta: normalizeCmsCopySlice(EMPTY_WEBSITE_COPY.cta, rawCopy.cta),
+    lastUpdated: rawCopy.lastUpdated ?? raw.lastUpdated ?? '',
+    updatedBy: rawCopy.updatedBy ?? raw.updatedBy ?? '',
+    version:
+      typeof raw.version === 'number'
+        ? raw.version
+        : typeof rawCopy.version === 'number'
+          ? rawCopy.version
+          : 1
   };
 
-  const rawSections: any[] = Array.isArray(raw.sections) ? raw.sections : DEFAULT_WEBSITE_SECTIONS;
+  const coreKeyByType: Partial<Record<ControlledSectionType, CoreSectionKey>> = {
+    hero: 'sec-hero',
+    about: 'sec-about',
+    schedule: 'sec-schedule',
+    life: 'sec-life',
+    visit: 'sec-visit',
+    cta: 'sec-cta'
+  };
+
+  const rawSections: any[] = Array.isArray(raw.sections) ? raw.sections : [];
   const normalizedSections: DynamicWebsiteSection[] = rawSections.map((s, index) => {
-    const key = s.sectionKey || s.id || `sec-${index}`;
-    const isCore = s.isCore ?? CORE_SECTION_KEYS.includes(key as CoreSectionKey);
+    const inferredCoreKey = s.type ? coreKeyByType[s.type as ControlledSectionType] : undefined;
+    const key = s.sectionKey || inferredCoreKey || s.id || `sec-${index}`;
+    const isCore = isCoreWebsiteSection({
+      id: s.id,
+      sectionKey: key,
+      isCore: s.isCore,
+      type: s.type
+    });
     return {
       id: s.id || key,
       sectionKey: key,
       isCore,
       type: s.type || 'text_image',
-      title: s.title || 'Untitled Section',
-      subtitle: s.subtitle,
-      description: s.description,
-      imageUrl: s.imageUrl,
+      title: s.title ?? '',
+      subtitle: s.subtitle ?? undefined,
+      description: s.description ?? undefined,
+      imageUrl: s.imageUrl ?? undefined,
       items: Array.isArray(s.items) ? s.items : undefined,
       configuration: s.configuration || s.config || {},
       order: typeof s.order === 'number' ? s.order : index + 1,
       status: s.status || raw.status || 'published',
       isVisible: typeof s.isVisible === 'boolean' ? s.isVisible : true,
-      createdAt: s.createdAt || new Date().toISOString(),
-      updatedAt: s.updatedAt || new Date().toISOString(),
-      updatedBy: s.updatedBy || raw.updatedBy
+      createdAt: s.createdAt ?? '',
+      updatedAt: s.updatedAt ?? '',
+      updatedBy: s.updatedBy ?? raw.updatedBy ?? undefined
     };
   });
 
-  // Ensure all 6 core sections exist in the sections list
-  const ensuredSections = ensureAllCoreSections(normalizedSections);
-
   return {
     id: raw.id || 'asf-website-config',
-    version: raw.version || 1,
+    version: typeof raw.version === 'number' ? raw.version : normalizedCopy.version,
     status: raw.status || 'published',
-    copy: mergedCopy,
-    sections: ensuredSections,
-    lastUpdated: raw.lastUpdated || mergedCopy.lastUpdated,
-    updatedBy: raw.updatedBy || mergedCopy.updatedBy,
+    copy: normalizedCopy,
+    sections: normalizedSections,
+    lastUpdated: raw.lastUpdated ?? normalizedCopy.lastUpdated,
+    updatedBy: raw.updatedBy ?? normalizedCopy.updatedBy,
     publishedAt: raw.publishedAt
   };
-}
-
-/**
- * Ensures all 6 required core sections are present in the list.
- */
-function ensureAllCoreSections(sections: DynamicWebsiteSection[]): DynamicWebsiteSection[] {
-  const result = [...sections];
-  
-  CORE_SECTION_KEYS.forEach((coreKey, idx) => {
-    const exists = result.some(s => s.sectionKey === coreKey || s.id === coreKey);
-    if (!exists) {
-      const defaultSec = DEFAULT_WEBSITE_SECTIONS.find(s => s.id === coreKey || s.sectionKey === coreKey);
-      if (defaultSec) {
-        result.push({
-          ...defaultSec,
-          order: result.length + 1
-        });
-      }
-    }
-  });
-
-  return result;
 }
 
 class WebsiteCopyService {
@@ -253,7 +340,11 @@ class WebsiteCopyService {
   public async fetchPublishedConfig(): Promise<WebsiteConfiguration> {
     if (!APP_CONFIG.features.useMockServices) {
       const res = await apiClient.get<any>('/api/content/website');
-      const normalized = normalizeWebsiteConfiguration(res.data);
+      const payload = res?.data?.data ?? res?.data ?? res;
+      if (!payload || typeof payload !== 'object' || (!payload.copy && !Array.isArray(payload.sections))) {
+        throw new Error('Invalid website configuration response from CMS');
+      }
+      const normalized = normalizeWebsiteConfiguration(payload);
       try {
         localStorage.setItem(this.publishedCacheKey, JSON.stringify(normalized));
       } catch (err) {
@@ -263,33 +354,59 @@ class WebsiteCopyService {
       return normalized;
     }
 
-    return this.getPublishedConfig();
+    const cached = this.getCachedPublishedConfig();
+    if (cached) {
+      return cached;
+    }
+    throw new Error('No published website configuration available');
   }
 
   /**
-   * Synchronous getter for published config (reads cache or defaults).
+   * Returns a previously cached published CMS configuration if one exists, or null.
+   * Does NOT fall back to DEFAULT_WEBSITE_COPY or DEFAULT_WEBSITE_SECTIONS.
    */
-  public getPublishedConfig(): WebsiteConfiguration {
+  public getCachedPublishedConfig(): WebsiteConfiguration | null {
     try {
       const saved = localStorage.getItem(this.publishedCacheKey);
-      if (saved) {
-        return normalizeWebsiteConfiguration(JSON.parse(saved));
+      if (!saved) return null;
+      const parsed = JSON.parse(saved);
+      if (!parsed || typeof parsed !== 'object') return null;
+      // Ignore legacy hardcoded bootstrap snapshots that did not come from CMS or explicit reset
+      if (parsed.id === 'asf-website-v1' && parsed.updatedBy === 'Default System Configuration') {
+        return null;
       }
-      const legacySaved = localStorage.getItem(this.legacyCopyCacheKey);
-      if (legacySaved) {
-        const legacyCopy: WebsiteCopyModel = JSON.parse(legacySaved);
-        const config: WebsiteConfiguration = {
-          ...INITIAL_WEBSITE_CONFIG,
-          copy: legacyCopy,
-          version: legacyCopy.version || 1
-        };
-        localStorage.setItem(this.publishedCacheKey, JSON.stringify(config));
-        return config;
-      }
+      return normalizeWebsiteConfiguration(parsed);
     } catch (e) {
-      console.error('[WebsiteCopyService] Failed to load published configuration:', e);
+      console.error('[WebsiteCopyService] Failed to load cached published configuration:', e);
+      return null;
     }
-    return { ...INITIAL_WEBSITE_CONFIG };
+  }
+
+  /**
+   * Returns a previously cached draft CMS configuration if one exists, or null.
+   */
+  public getCachedDraftConfig(): WebsiteConfiguration | null {
+    try {
+      const savedDraft = localStorage.getItem(this.draftCacheKey);
+      if (!savedDraft) return null;
+      const parsed = JSON.parse(savedDraft);
+      if (!parsed || typeof parsed !== 'object') return null;
+      if (parsed.id === 'asf-website-v1' && parsed.updatedBy === 'Default System Configuration') {
+        return null;
+      }
+      return normalizeWebsiteConfiguration(parsed);
+    } catch (e) {
+      console.error('[WebsiteCopyService] Failed to load cached draft configuration:', e);
+      return null;
+    }
+  }
+
+  /**
+   * Synchronous getter for published config (reads cached published CMS config, or empty state).
+   * Never silently returns DEFAULT_WEBSITE_COPY or DEFAULT_WEBSITE_SECTIONS.
+   */
+  public getPublishedConfig(): WebsiteConfiguration {
+    return this.getCachedPublishedConfig() || createEmptyWebsiteConfig();
   }
 
   /**
@@ -313,28 +430,24 @@ class WebsiteCopyService {
   }
 
   /**
-   * Synchronous getter for draft config (reads cache or falls back to published).
+   * Synchronous getter for draft config (reads cached draft or cached published config).
    */
   public getDraftConfig(): WebsiteConfiguration {
-    try {
-      const savedDraft = localStorage.getItem(this.draftCacheKey);
-      if (savedDraft) {
-        return normalizeWebsiteConfiguration(JSON.parse(savedDraft));
-      }
-    } catch (e) {
-      console.error('[WebsiteCopyService] Failed to load draft configuration:', e);
+    const cachedDraft = this.getCachedDraftConfig();
+    if (cachedDraft) {
+      return cachedDraft;
     }
-    const published = this.getPublishedConfig();
-    const newDraft: WebsiteConfiguration = {
-      ...published,
+    const cachedPublished = this.getCachedPublishedConfig();
+    if (cachedPublished) {
+      return {
+        ...cachedPublished,
+        status: 'draft'
+      };
+    }
+    return {
+      ...createEmptyWebsiteConfig(),
       status: 'draft'
     };
-    try {
-      localStorage.setItem(this.draftCacheKey, JSON.stringify(newDraft));
-    } catch (err) {
-      console.error('[WebsiteCopyService] Failed to initialize draft:', err);
-    }
-    return newDraft;
   }
 
   /**
@@ -347,7 +460,6 @@ class WebsiteCopyService {
   /**
    * Save changes to the CMS working draft.
    * In live mode, sends POST /api/content/website/draft.
-   * Preserves all six core sections in the sections array.
    */
   public async saveDraft(
     draftUpdates: Partial<WebsiteConfiguration>,
@@ -364,8 +476,7 @@ class WebsiteCopyService {
       cta: { ...currentDraft.copy.cta, ...(draftUpdates.copy?.cta || {}) }
     };
 
-    const candidateSections = draftUpdates.sections || currentDraft.sections;
-    const fullSections = ensureAllCoreSections(candidateSections);
+    const fullSections = draftUpdates.sections !== undefined ? draftUpdates.sections : currentDraft.sections;
 
     const updatedDraft: WebsiteConfiguration = {
       ...currentDraft,
@@ -385,7 +496,7 @@ class WebsiteCopyService {
           sectionKey: s.sectionKey || s.id,
           type: s.type,
           title: s.title,
-          isCore: s.isCore ?? CORE_SECTION_KEYS.includes((s.sectionKey || s.id) as CoreSectionKey),
+          isCore: isCoreWebsiteSection(s),
           order: typeof s.order === 'number' ? s.order : idx + 1,
           isVisible: Boolean(s.isVisible),
           subtitle: s.subtitle,
@@ -480,12 +591,23 @@ class WebsiteCopyService {
    */
   public async resetCopy(authorName: string = 'System Admin'): Promise<WebsiteConfiguration> {
     if (!APP_CONFIG.features.useMockServices) {
-      await apiClient.post<any>('/api/content/website/reset');
+      const res = await apiClient.post<any>('/api/content/website/reset');
+      if (res?.data && (res.data.copy || res.data.sections || res.data.data)) {
+        const normalized = normalizeWebsiteConfiguration(res.data);
+        try {
+          localStorage.setItem(this.draftCacheKey, JSON.stringify(normalized));
+        } catch (err) {
+          console.warn('[WebsiteCopyService] Local draft cache save failed:', err);
+        }
+        this.notifyListeners();
+        return normalized;
+      }
       return await this.fetchDraftConfig();
     }
 
     const resetConfig: WebsiteConfiguration = {
       ...INITIAL_WEBSITE_CONFIG,
+      id: 'asf-website-reset',
       lastUpdated: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
       updatedBy: authorName,
       version: 1
@@ -527,8 +649,12 @@ class WebsiteCopyService {
     };
 
     const updatedSections = [...draft.sections, newSection];
-    await this.saveDraft({ sections: updatedSections }, authorName);
-    return newSection;
+    const savedDraft = await this.saveDraft({ sections: updatedSections }, authorName);
+    return (
+      savedDraft.sections.find(
+        s => s.sectionKey === newSection.sectionKey || s.id === newSection.id
+      ) || newSection
+    );
   }
 
   /**
@@ -566,25 +692,23 @@ class WebsiteCopyService {
     authorName: string = 'Publicity Coordinator'
   ): Promise<DynamicWebsiteSection[]> {
     const draft = this.getDraftConfig();
-    const sectionMap = new Map(draft.sections.map(s => [s.id, s]));
+    const remaining = [...draft.sections];
 
     const reordered: DynamicWebsiteSection[] = [];
-    orderedIds.forEach((id, index) => {
-      const sec = sectionMap.get(id);
-      if (sec) {
-        reordered.push({ ...sec, order: index + 1, updatedAt: new Date().toISOString() });
-        sectionMap.delete(id);
+    orderedIds.forEach((id) => {
+      const idx = remaining.findIndex(s => s.id === id || s.sectionKey === id);
+      if (idx !== -1) {
+        const [sec] = remaining.splice(idx, 1);
+        reordered.push({ ...sec, order: reordered.length + 1, updatedAt: new Date().toISOString() });
       }
     });
 
-    let nextOrder = reordered.length + 1;
-    sectionMap.forEach(sec => {
-      reordered.push({ ...sec, order: nextOrder++ });
+    remaining.forEach(sec => {
+      reordered.push({ ...sec, order: reordered.length + 1 });
     });
 
-    const ensured = ensureAllCoreSections(reordered);
-    await this.saveDraft({ sections: ensured }, authorName);
-    return ensured;
+    const savedDraft = await this.saveDraft({ sections: reordered }, authorName);
+    return savedDraft.sections;
   }
 
   /**
@@ -608,17 +732,18 @@ class WebsiteCopyService {
     authorName: string = 'Publicity Coordinator'
   ): Promise<boolean> {
     const draft = this.getDraftConfig();
-    const isCoreSection = CORE_SECTION_KEYS.includes(sectionId as CoreSectionKey) ||
-      draft.sections.find(s => s.id === sectionId && s.isCore);
+    const targetSection = draft.sections.find(s => s.id === sectionId || s.sectionKey === sectionId);
+    const isCoreSection =
+      CORE_SECTION_KEYS.includes(sectionId as CoreSectionKey) ||
+      isCoreWebsiteSection(targetSection);
 
     if (isCoreSection) {
-      await this.toggleSectionVisibility(sectionId, false, authorName);
+      await this.toggleSectionVisibility(targetSection?.id || sectionId, false, authorName);
       return true;
     }
 
     const updatedSections = draft.sections.filter(s => s.id !== sectionId && s.sectionKey !== sectionId);
-    const ensured = ensureAllCoreSections(updatedSections);
-    await this.saveDraft({ sections: ensured }, authorName);
+    await this.saveDraft({ sections: updatedSections }, authorName);
     return true;
   }
 

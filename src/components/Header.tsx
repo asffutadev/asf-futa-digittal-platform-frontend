@@ -27,7 +27,7 @@ export default function Header({
       {/* Left Menu trigger */}
       <button
         onClick={onMenuClick}
-        className="w-10 h-10 -ml-1 rounded-xl bg-[var(--color-surface)] hover:bg-[var(--color-background)] border border-[var(--color-border)] active:scale-95 transition-all text-[var(--color-text-primary)] flex items-center justify-center shadow-2xs group cursor-pointer"
+        className="w-11 h-11 min-w-[44px] min-h-[44px] -ml-1 rounded-xl bg-[var(--color-surface)] hover:bg-[var(--color-background)] border border-[var(--color-border)] active:scale-95 transition-all text-[var(--color-text-primary)] flex items-center justify-center shadow-2xs group cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--color-primary)]"
         aria-label="Open navigation drawer"
         id="hamburger-menu-trigger"
       >
@@ -59,14 +59,14 @@ export default function Header({
       {/* Right Notifications bell */}
       <button
         onClick={() => navigate('/notifications')}
-        className="min-w-[44px] min-h-[44px] -mr-2 rounded-full hover:bg-[var(--color-background)] active:scale-95 transition-all text-[var(--color-text-primary)] relative flex items-center justify-center cursor-pointer"
+        className="min-w-[44px] min-h-[44px] -mr-2 rounded-full hover:bg-[var(--color-background)] active:scale-95 transition-all text-[var(--color-text-primary)] relative flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--color-primary)]"
         aria-label="View notifications"
         id="notifications-bell-trigger"
       >
         <Bell className="w-6 h-6" />
         {unreadCount > 0 && (
           <span 
-            className="absolute top-1.5 right-1.5 bg-[var(--color-error)] text-white text-[10px] font-bold w-4.5 h-4.5 rounded-full flex items-center justify-center border-2 border-[var(--color-surface)] animate-pulse"
+            className="absolute top-1.5 right-1.5 bg-[var(--color-error)] text-white text-[10px] font-bold w-4.5 h-4.5 rounded-full flex items-center justify-center border-2 border-[var(--color-surface)]"
             id="notifications-badge-count"
           >
             {unreadCount > 9 ? '9+' : unreadCount}

@@ -37,12 +37,12 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
   'Treasurer': ['view_member_content', 'view_fs_materials', 'access_admin_dashboard'],
   'Librarian': ['view_member_content', 'view_fs_materials', 'access_admin_dashboard'],
   'President / Executive': [
-    'view_member_content', 'view_fs_materials', 'manage_fs_school', 
+    'view_member_content',
     'create_events', 'edit_events', 'delete_events', 'publish_announcements', 
     'manage_members', 'manage_leadership', 'access_admin_dashboard', 'manage_academic_sessions', 'override_academic_level', 'manage_system_settings'
   ],
   'Technical Administrator': [
-    'view_member_content', 'view_fs_materials', 'access_admin_dashboard', 'manage_academic_sessions', 'override_academic_level', 'manage_system_settings'
+    'view_member_content', 'access_admin_dashboard', 'manage_academic_sessions', 'override_academic_level', 'manage_system_settings'
   ],
   'Alumni': ['view_member_content'],
 };

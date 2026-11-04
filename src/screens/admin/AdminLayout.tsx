@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Outlet, useLocation, useNavigate, Navigate } from 'react-router-dom';
 import { 
   AdminRole, 
@@ -23,7 +23,9 @@ import {
   VALID_ADMIN_ROLES,
   isAuthorizedAdminRole,
   normalizeAdminRole,
-  resolveUserAdminRoles
+  resolveUserAdminRoles,
+  resolveAdminPortalRoles,
+  hasFSAdminAccess
 } from '../../types/adminTypes';
 import { 
   initialAdminContent, 
@@ -116,9 +118,14 @@ const sanitizeListWithIds = <T extends { id: string }>(list: T[], prefix: string
 
 export const AdminLayout: React.FC = () => {
   const devState = useDevState();
+  const navigate = useNavigate();
 
   // Perform Admin Portal Authorization Entry Guard
+  // In production mode (!useMockServices), never trust cached localStorage for admin authorization prior to /api/auth/me verification.
   const [userSession, setUserSession] = useState<any>(() => {
+    if (!APP_CONFIG.features.useMockServices) {
+      return null;
+    }
     try {
       const saved = localStorage.getItem('asf_user_session');
       return saved ? JSON.parse(saved) : null;
@@ -131,37 +138,55 @@ export const AdminLayout: React.FC = () => {
     return !APP_CONFIG.features.useMockServices;
   });
 
-  // Validate session against authoritative backend when mock services are disabled
-  useEffect(() => {
-    let isMounted = true;
-    if (!APP_CONFIG.features.useMockServices) {
-      authService.getMe()
-        .then((verifiedUser) => {
-          if (!isMounted) return;
-          if (!verifiedUser) {
-            setUserSession(null);
-          } else {
-            setUserSession(verifiedUser);
-          }
-        })
-        .catch(() => {
-          // Network or transient error keeps cached session as handled by getMe()
-        })
-        .finally(() => {
-          if (isMounted) {
-            setIsVerifyingSession(false);
-          }
-        });
-    } else {
+  const [authVerificationError, setAuthVerificationError] = useState<string | null>(null);
+
+  const verifyAdminSession = useCallback(() => {
+    if (APP_CONFIG.features.useMockServices) {
       setIsVerifyingSession(false);
+      setAuthVerificationError(null);
+      return () => {};
     }
+
+    let isMounted = true;
+    setIsVerifyingSession(true);
+    setAuthVerificationError(null);
+
+    authService.getMe()
+      .then((verifiedUser) => {
+        if (!isMounted) return;
+        setAuthVerificationError(null);
+        if (!verifiedUser) {
+          setUserSession(null);
+        } else {
+          setUserSession(verifiedUser);
+        }
+      })
+      .catch((err: any) => {
+        if (!isMounted) return;
+        setUserSession(null);
+        setAuthVerificationError(
+          err?.message || 'Unable to verify administrative session with the server.'
+        );
+      })
+      .finally(() => {
+        if (isMounted) {
+          setIsVerifyingSession(false);
+        }
+      });
+
     return () => {
       isMounted = false;
     };
   }, []);
 
+  // Validate session against authoritative backend when mock services are disabled
+  useEffect(() => {
+    const cleanup = verifyAdminSession();
+    return cleanup;
+  }, [verifyAdminSession]);
+
   const authorizedUserAdminRoles: AdminRole[] = useMemo(() => {
-    return resolveUserAdminRoles(userSession);
+    return resolveAdminPortalRoles(userSession);
   }, [userSession]);
 
   const userRolesList: string[] = useMemo(() => {
@@ -199,11 +224,22 @@ export const AdminLayout: React.FC = () => {
     }
   }, [simulatedRole, adminRoleInSession, authorizedUserAdminRoles, activeRole]);
 
+  // Synchronously resolve the active role so initial render after session verification uses the user's actual portal role
+  const syncedActiveRole: AdminRole = useMemo(() => {
+    if (simulatedRole && isAuthorizedAdminRole(simulatedRole)) {
+      return simulatedRole;
+    }
+    if (adminRoleInSession && !authorizedUserAdminRoles.includes(activeRole)) {
+      return adminRoleInSession;
+    }
+    return activeRole;
+  }, [simulatedRole, adminRoleInSession, authorizedUserAdminRoles, activeRole]);
+
   const hasAnyAdminRole = simulatedRole
     ? isAuthorizedAdminRole(simulatedRole)
     : authorizedUserAdminRoles.length > 0;
 
-  const isActiveRoleAuthorized = isAuthorizedAdminRole(activeRole);
+  const isActiveRoleAuthorized = isAuthorizedAdminRole(syncedActiveRole);
 
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
 
@@ -298,10 +334,55 @@ export const AdminLayout: React.FC = () => {
   });
 
   // Calculate effective permissions for active persona
-  const activeMember = members.find(m => m.office === activeRole || m.role === activeRole);
+  const activeMember = members.find(m => m.office === syncedActiveRole || m.role === syncedActiveRole);
+  const hasTechnicalHeadCapability = useMemo(() => {
+    if (Array.isArray(userSession?.capabilities)) {
+      return userSession.capabilities.some((c: unknown) => {
+        const val = typeof c === 'string' ? c.trim().toLowerCase() : String((c as any)?.id || (c as any)?.name || '').trim().toLowerCase();
+        return val === 'technical_head' || val === 'technical_admin';
+      });
+    }
+    return syncedActiveRole === 'Technical Administrator';
+  }, [userSession, syncedActiveRole]);
+
   const effectivePermissions = useMemo(() => {
-    return computeEffectivePermissions(activeRole, activeMember?.permissionOverrides);
-  }, [activeRole, activeMember]);
+    const baseOverrides: PermissionOverride = {
+      granted: [...(activeMember?.permissionOverrides?.granted || [])],
+      revoked: [...(activeMember?.permissionOverrides?.revoked || [])],
+    };
+
+    if (hasTechnicalHeadCapability && !baseOverrides.granted.includes('system.technicalAdmin')) {
+      baseOverrides.granted.push('system.technicalAdmin');
+    }
+
+    const perms = computeEffectivePermissions(syncedActiveRole, baseOverrides);
+
+    // Enforce authoritative FS access rules:
+    // Only the Vice President office (VP / FS Coordinator) has administrative access to FS endpoints.
+    // Technical Administrator, President, and Publicity Coordinator have NO FS access.
+    const fsKeys: PermissionKey[] = [
+      'foundationalSchool.view',
+      'foundationalSchool.manage',
+      'fs.students.view',
+      'fs.students.manage',
+      'fs.teachers.assign',
+      'fs.admissions.review',
+      'fs.classes.manage',
+      'fs.materials.manage'
+    ];
+
+    const isRoleEligibleForFS = syncedActiveRole === 'VP / FS Coordinator';
+
+    const isAuthoritativeFSAllowed = simulatedRole
+      ? simulatedRole === 'VP / FS Coordinator'
+      : (isRoleEligibleForFS && hasFSAdminAccess(userSession));
+
+    for (const fk of fsKeys) {
+      perms[fk] = Boolean(perms[fk] && isAuthoritativeFSAllowed);
+    }
+
+    return perms;
+  }, [syncedActiveRole, activeMember, hasTechnicalHeadCapability, simulatedRole, userSession]);
 
   const hasPermission = (key: PermissionKey): boolean => {
     return !!effectivePermissions[key];
@@ -356,7 +437,7 @@ export const AdminLayout: React.FC = () => {
           console.warn('Real backend members fetch error in AdminLayout:', err);
         });
     }
-  }, [activeRole]);
+  }, [activeRole, isVerifyingSession, hasAnyAdminRole]);
 
   useEffect(() => {
     localStorage.setItem('asf_admin_audit', JSON.stringify(auditLogs));
@@ -714,7 +795,7 @@ export const AdminLayout: React.FC = () => {
   };
 
   const adminContextValue: AdminContextType = {
-    activeRole,
+    activeRole: syncedActiveRole,
     setActiveRole,
     effectivePermissions,
     hasPermission,
@@ -758,10 +839,59 @@ export const AdminLayout: React.FC = () => {
     executeRoleAssignment
   };
 
-  if (isVerifyingSession && (!userSession || !hasAnyAdminRole) && !simulatedRole) {
+  if (isVerifyingSession && !simulatedRole) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#FDFBF9]" id="admin-verifying-session">
         <div className="w-8 h-8 border-2 border-[#5B0617] border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  // If authoritative session verification failed due to network/backend unavailability, block admin access and show retry state
+  if (authVerificationError && !simulatedRole) {
+    return (
+      <div
+        className="min-h-screen flex items-center justify-center bg-[#FDFBF9] p-6"
+        id="admin-auth-unavailable"
+        role="alert"
+      >
+        <div className="bg-white rounded-2xl border border-[#E4E4E7] p-8 max-w-md w-full shadow-sm text-center space-y-5">
+          <div className="w-12 h-12 rounded-full bg-amber-50 text-amber-700 mx-auto flex items-center justify-center">
+            <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+            </svg>
+          </div>
+          <div className="space-y-2">
+            <span className="text-[10px] font-extrabold uppercase tracking-widest text-amber-700">
+              AUTHORIZATION SERVICE UNAVAILABLE
+            </span>
+            <h2 className="text-lg font-serif font-bold text-[#18181B]">
+              Unable to Verify Administrative Access
+            </h2>
+            <p className="text-xs text-[#52525B] leading-relaxed">
+              Administrative workspaces require live verification with the server. Cached browser data cannot be used to grant administrative privileges while offline or when the authentication service is unreachable.
+            </p>
+            <p className="text-[11px] text-[#71717A]">
+              {authVerificationError}
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+            <button
+              type="button"
+              onClick={verifyAdminSession}
+              className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#5B0617] text-white text-xs font-semibold hover:bg-[#450411] transition-colors"
+            >
+              Retry Verification
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/home', { replace: true })}
+              className="w-full sm:w-auto px-5 py-2.5 rounded-xl border border-[#E4E4E7] text-[#18181B] text-xs font-semibold hover:bg-[#F4F4F5] transition-colors"
+            >
+              Return to Member App
+            </button>
+          </div>
+        </div>
       </div>
     );
   }
@@ -781,7 +911,7 @@ export const AdminLayout: React.FC = () => {
     <div className="min-h-screen bg-[#FDFBF9] text-[#18181B] flex flex-col font-sans" id="asf-admin-app-root">
       {/* Admin Top Header */}
       <AdminHeader 
-        activeRole={activeRole}
+        activeRole={syncedActiveRole}
         onRoleChange={setActiveRole}
         availableRoles={authorizedUserAdminRoles}
         onToggleMobileNav={() => setIsMobileNavOpen(!isMobileNavOpen)}
@@ -792,7 +922,7 @@ export const AdminLayout: React.FC = () => {
       <div className="flex-1 max-w-[1600px] w-full mx-auto flex">
         {/* Left Sidebar */}
         <AdminSidebar 
-          activeRole={activeRole}
+          activeRole={syncedActiveRole}
           isMobileOpen={isMobileNavOpen}
           onCloseMobile={() => setIsMobileNavOpen(false)}
           hasPermission={hasPermission}

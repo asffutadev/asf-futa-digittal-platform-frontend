@@ -60,6 +60,9 @@ export const FSApplicationModal: React.FC<FSApplicationModalProps> = ({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-150"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="fs-application-modal-title"
       id="fs-application-modal-overlay"
       onClick={handleClose}
     >
@@ -77,7 +80,7 @@ export const FSApplicationModal: React.FC<FSApplicationModalProps> = ({
                 FOUNDATIONAL SCHOOL ADMISSIONS
               </span>
             </div>
-            <h2 className="text-xl font-serif font-bold text-[#18181B] tracking-tight">
+            <h2 id="fs-application-modal-title" className="text-xl font-serif font-bold text-[#18181B] tracking-tight">
               Apply for Foundational School
             </h2>
             <p className="text-xs text-[#52525B] mt-0.5">
@@ -153,7 +156,7 @@ export const FSApplicationModal: React.FC<FSApplicationModalProps> = ({
                 className={`p-3.5 rounded-xl border flex items-start gap-2.5 text-xs ${
                   submitErrorCode === 'ALREADY_IN_SUBGROUP'
                     ? 'bg-rose-50 border-rose-200 text-rose-800'
-                    : submitErrorCode === 'ADMISSION_ALREADY_PENDING'
+                    : submitErrorCode === 'ALREADY_FS_STUDENT' || submitErrorCode === 'ADMISSION_ALREADY_PENDING'
                     ? 'bg-amber-50 border-amber-200 text-amber-800'
                     : 'bg-rose-50 border-rose-200 text-rose-800'
                 }`}
@@ -164,6 +167,8 @@ export const FSApplicationModal: React.FC<FSApplicationModalProps> = ({
                   <span className="font-bold block">
                     {submitErrorCode === 'ALREADY_IN_SUBGROUP'
                       ? 'Subgroup Member Ineligible'
+                      : submitErrorCode === 'ALREADY_FS_STUDENT'
+                      ? 'Already Enrolled in Fellowship School'
                       : submitErrorCode === 'ADMISSION_ALREADY_PENDING'
                       ? 'Application Already Pending'
                       : submitErrorCode === 'VALIDATION_ERROR'

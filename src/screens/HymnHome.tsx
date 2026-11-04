@@ -9,14 +9,15 @@ import {
   Music, 
   Search, 
   Bookmark, 
-  Sparkles, 
   WifiOff, 
   AlertCircle,
   Hash,
   Filter,
   Loader2,
   ArrowRight,
-  BookOpen
+  BookOpen,
+  Calendar,
+  CheckCircle2
 } from 'lucide-react';
 import { HymnItem, HymnCategorySummary } from '../types';
 import { hymnsService } from '../services/hymns/hymns.service';
@@ -189,7 +190,7 @@ export default function HymnHome({
             setSelectedCategory('All');
             handleClearSearch();
           }}
-          className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all border flex items-center gap-1.5 shadow-2xs cursor-pointer ${
+          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all border flex items-center gap-1.5 shadow-2xs cursor-pointer ${
             activeTab === 'bookmarked' && !isSearchActive
               ? 'bg-[var(--color-primary)] text-white border-[var(--color-primary)]'
               : 'bg-white text-[var(--color-primary)] border-[var(--color-border)] hover:bg-[var(--color-primary-tint)]'
@@ -211,8 +212,8 @@ export default function HymnHome({
           
           <div className="space-y-3 relative z-10">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold text-[var(--color-primary)] uppercase tracking-widest bg-[var(--color-primary-tint)] px-2.5 py-1 rounded-full border border-[var(--color-primary)]/20 flex items-center gap-1">
-                <Sparkles className="w-3 h-3" />
+              <span className="text-[10px] font-bold text-[var(--color-primary)] uppercase tracking-widest bg-[var(--color-primary-tint)] px-2 py-0.5 rounded-md border border-[var(--color-primary)]/20 flex items-center gap-1">
+                <Calendar className="w-3 h-3" />
                 <span>TODAY'S HYMN</span>
               </span>
               <span className="text-xs font-bold text-[var(--color-text-secondary)]">
@@ -249,7 +250,7 @@ export default function HymnHome({
         <div className="hymn-offline space-y-1 text-center" id="hymn-offline-alert">
           <div className="flex items-center justify-center gap-1.5 font-bold text-xs">
             <AlertCircle className="w-4 h-4" />
-            <span>You are offline — viewing prebundled local SOP hymns</span>
+            <span>You are offline - viewing prebundled local SOP hymns</span>
           </div>
           <p className="text-[11px] opacity-90 leading-relaxed">
             Bundled hymns ({quickNumbers.join(', ')}) are cached locally. Unbundled hymns will show offline indicators.
@@ -324,7 +325,7 @@ export default function HymnHome({
               {exactMatch && (
                 <section className="space-y-3" id="hymn-exact-match-section">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--color-primary)] uppercase tracking-wider">
-                    <Sparkles className="w-3.5 h-3.5 fill-current" />
+                    <CheckCircle2 className="w-3.5 h-3.5 text-[var(--color-primary)]" />
                     <span>Exact Match</span>
                   </div>
 
@@ -382,7 +383,7 @@ export default function HymnHome({
                   <button
                     key={num}
                     onClick={() => navigate(buildHymnRoute(num))}
-                    className="px-3 py-1.5 bg-white border border-[var(--color-border)] hover:border-[var(--color-primary)] rounded-full text-xs font-bold text-[var(--color-primary)] hover:bg-[var(--color-primary-tint)] transition-all shrink-0 flex items-center gap-1 shadow-2xs cursor-pointer active:scale-95"
+                    className="px-3 py-1.5 bg-white border border-[var(--color-border)] hover:border-[var(--color-primary)] rounded-lg text-xs font-bold text-[var(--color-primary)] hover:bg-[var(--color-primary-tint)] transition-all shrink-0 flex items-center gap-1 shadow-2xs cursor-pointer active:scale-95"
                     id={`quick-hymn-btn-${num}`}
                   >
                     <span>SOP {num}</span>
@@ -421,7 +422,7 @@ export default function HymnHome({
               }`}
               id="tab-today-hymns"
             >
-              <Sparkles className="w-3.5 h-3.5" />
+              <Calendar className="w-3.5 h-3.5" />
               <span>Today's Service ({hymns.filter(h => h.isTodayService).length})</span>
             </button>
 
@@ -447,7 +448,7 @@ export default function HymnHome({
             <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none" id="hymn-category-chips">
               <button
                 onClick={() => setSelectedCategory('All')}
-                className={`px-3 py-1 rounded-full text-xs font-semibold shrink-0 transition-all cursor-pointer ${
+                className={`px-3 py-1 rounded-lg text-xs font-semibold shrink-0 transition-all cursor-pointer ${
                   selectedCategory === 'All'
                     ? 'bg-[var(--color-text-primary)] text-white'
                     : 'bg-white text-[var(--color-text-secondary)] border border-[var(--color-border)] hover:bg-gray-50'
@@ -459,7 +460,7 @@ export default function HymnHome({
                 <button
                   key={cat.name}
                   onClick={() => setSelectedCategory(cat.name)}
-                  className={`px-3 py-1 rounded-full text-xs font-semibold shrink-0 transition-all cursor-pointer ${
+                  className={`px-3 py-1 rounded-lg text-xs font-semibold shrink-0 transition-all cursor-pointer ${
                     selectedCategory === cat.name
                       ? 'bg-[var(--color-text-primary)] text-white'
                       : 'bg-white text-[var(--color-text-secondary)] border border-[var(--color-border)] hover:bg-gray-50'

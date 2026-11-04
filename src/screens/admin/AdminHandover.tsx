@@ -25,60 +25,55 @@ import {
   Building2,
   User,
   Award,
-  Repeat
+  Repeat,
+  Users,
+  UserX,
 } from 'lucide-react';
 import {
   handoverService,
   HandoverRecord,
   HandoverValidationErrorItem,
-  HandoverAssignmentItem,
+  HandoverResolutionRow,
+  HANDOVER_CSV_HEADER_LINE,
+  HANDOVER_CSV_TEMPLATE,
+  MAX_HANDOVER_CSV_DATA_ROWS,
+  validateHandoverCsvHeaders,
+  countHandoverCsvDataRows,
+  validateHandoverCsvRowLimit,
   extractHandoverValidationErrors,
+  extractHandoverFrom422Error,
+  hasUnresolvedHandoverRows,
+  isHandoverDraft,
   isHandoverValidated,
   isHandoverApproved,
   isHandoverPublished,
   isHandoverInvalid,
 } from '../../services/handover/handover.service';
-import { CANONICAL_EXECUTIVE_OFFICES } from '../../services/president/president.service';
+import {
+  CANONICAL_EXECUTIVE_OFFICES,
+  CANONICAL_SUBGROUPS,
+} from '../../services/president/president.service';
 import { ApiError } from '../../services/api/types';
 
-function renderOfficeLabel(row: HandoverAssignmentItem): string {
-  if (row.officeName) return row.officeName;
-  const rawOffice: unknown = row.office;
-  if (rawOffice && typeof rawOffice === 'object') {
-    const obj = rawOffice as { id?: string; name?: string };
-    return obj.name || obj.id || row.officeId || '—';
-  }
-  if (typeof rawOffice === 'string' && rawOffice.trim()) {
-    return rawOffice.trim();
-  }
-  return row.officeId || '—';
+function formatMemberCriteria(row: {
+  name?: string;
+  academicLevel?: string;
+  subgroup?: string;
+}): string {
+  return [row.name, row.academicLevel, row.subgroup]
+    .map((part) => (part || '').trim())
+    .filter(Boolean)
+    .join(' · ');
 }
 
-function renderMemberLabel(row: HandoverAssignmentItem): string {
-  if (row.memberName) return row.memberName;
-  if (row.member && typeof row.member === 'object') {
-    return row.member.name || row.member.email || row.member.id || row.memberId || '—';
-  }
-  if (typeof (row as any).name === 'string' && (row as any).name.trim()) {
-    return (row as any).name.trim();
-  }
-  return row.memberId || '—';
-}
-
-function renderDepartmentLabel(row: HandoverAssignmentItem): string {
-  if (row.department) return row.department;
-  if (row.member && typeof row.member === 'object' && row.member.department) {
-    return row.member.department;
-  }
-  return '—';
-}
-
-function renderAcademicLevelLabel(row: HandoverAssignmentItem): string {
-  if (row.academicLevel) return row.academicLevel;
-  if (row.member && typeof row.member === 'object' && row.member.academicLevel) {
-    return row.member.academicLevel;
-  }
-  return '—';
+function formatLevelAndSubgroup(row: {
+  academicLevel?: string;
+  subgroup?: string;
+}): string {
+  return [row.academicLevel, row.subgroup]
+    .map((part) => (part || '').trim())
+    .filter(Boolean)
+    .join(' · ');
 }
 
 export const AdminHandover: React.FC = () => {
@@ -117,6 +112,9 @@ export const AdminHandover: React.FC = () => {
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [showOfficesReference, setShowOfficesReference] = useState(false);
 
+  const csvDataRowCount = countHandoverCsvDataRows(csvRawText);
+  const isOverRowLimit = csvDataRowCount > MAX_HANDOVER_CSV_DATA_ROWS;
+
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -128,7 +126,6 @@ export const AdminHandover: React.FC = () => {
 
     try {
       const text = await file.text();
-      // Preserve exact raw CSV text without silent repairs
       setCsvRawText(text);
     } catch {
       setCsvRawText('');
@@ -136,14 +133,7 @@ export const AdminHandover: React.FC = () => {
   };
 
   const handleDownloadTemplate = () => {
-    const sampleRows = [
-      'memberId,officeId',
-      '00000000-0000-0000-0000-000000000001,00000000-0000-0000-0000-000000000101',
-      '00000000-0000-0000-0000-000000000002,00000000-0000-0000-0000-000000000102',
-      '00000000-0000-0000-0000-000000000003,00000000-0000-0000-0000-000000000103',
-    ].join('\n');
-
-    const blob = new Blob([sampleRows], { type: 'text/csv;charset=utf-8;' });
+    const blob = new Blob([HANDOVER_CSV_TEMPLATE], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -168,12 +158,23 @@ export const AdminHandover: React.FC = () => {
         isForbidden: true,
       };
     }
+
+    const rawMessage =
+      err instanceof Error
+        ? err.message
+        : apiErr?.message || 'An unexpected backend error occurred.';
+
+    if (apiErr?.statusCode === 409) {
+      return {
+        title: `${fallbackTitle} (HTTP 409 Conflict)`,
+        message: rawMessage,
+        isForbidden: false,
+      };
+    }
+
     return {
       title: fallbackTitle,
-      message:
-        err instanceof Error
-          ? err.message
-          : apiErr?.message || 'An unexpected backend error occurred.',
+      message: rawMessage,
       isForbidden: false,
     };
   };
@@ -185,9 +186,47 @@ export const AdminHandover: React.FC = () => {
     if (!selectedFile && !csvRawText.trim()) {
       setErrorBanner({
         title: 'CSV Input Required',
-        message: 'Please select a CSV file or provide raw CSV content with headers: memberId,officeId',
+        message:
+          'Please select a CSV file or enter CSV content with columns: name, academicLevel, subgroup, office',
       });
       return;
+    }
+
+    let textToInspect = csvRawText;
+    if (!textToInspect.trim() && selectedFile && typeof selectedFile.text === 'function') {
+      try {
+        textToInspect = await selectedFile.text();
+      } catch {
+        textToInspect = '';
+      }
+    }
+
+    if (textToInspect.trim()) {
+      const headerValidation = validateHandoverCsvHeaders(textToInspect);
+      if (!headerValidation.valid) {
+        setHandover(null);
+        setStandaloneValidationErrors([]);
+        setErrorBanner({
+          title: 'Invalid CSV format.',
+          message: 'Expected columns:\nname, academicLevel, subgroup, office',
+          isForbidden: false,
+        });
+        return;
+      }
+
+      const rowLimitValidation = validateHandoverCsvRowLimit(textToInspect);
+      if (!rowLimitValidation.valid) {
+        setHandover(null);
+        setStandaloneValidationErrors([]);
+        setErrorBanner({
+          title: 'Maximum Row Limit Exceeded',
+          message:
+            rowLimitValidation.message ||
+            `Maximum ${MAX_HANDOVER_CSV_DATA_ROWS} data rows allowed.`,
+          isForbidden: false,
+        });
+        return;
+      }
     }
 
     setIsUploading(true);
@@ -196,7 +235,6 @@ export const AdminHandover: React.FC = () => {
     setStandaloneValidationErrors([]);
 
     try {
-      // Pass exact file or raw CSV text without silently modifying invalid rows
       const payload = selectedFile || csvRawText;
       const result = await handoverService.uploadHandover(payload);
       setHandover(result);
@@ -204,18 +242,40 @@ export const AdminHandover: React.FC = () => {
         setLookupId(result.id);
       }
 
-      if (isHandoverInvalid(result.status) || result.validationErrors.length > 0) {
+      const hasUnresolved = hasUnresolvedHandoverRows(result);
+      if (
+        isHandoverDraft(result.status) ||
+        isHandoverInvalid(result.status) ||
+        hasUnresolved
+      ) {
         setErrorBanner({
-          title: 'Handover CSV Validation Issues Reported',
+          title: 'Handover Remains in Draft - Resolution or Validation Issues Found',
           message:
-            'The backend reported validation errors in the uploaded CSV. Review the row-level validation details below.',
+            'A handover submission is Validated only when every row resolves to an active member (VALID) and every office is recognized. Review the rows and validation errors below, correct the CSV, and upload again.',
         });
       } else {
         setActionSuccess(
-          `Handover #${result.id || 'record'} uploaded and validated by the backend. Inspect the assignments below before approving.`
+          `Handover #${result.id || 'record'} uploaded and validated by the backend. Every row resolved to a unique active member. Review the resolved slate below before approving.`
         );
       }
     } catch (err: any) {
+      const draftFrom422 = extractHandoverFrom422Error(err);
+      if (draftFrom422) {
+        setHandover(draftFrom422);
+        if (draftFrom422.id) {
+          setLookupId(draftFrom422.id);
+        }
+        setErrorBanner({
+          title: 'Handover Remains in Draft - Resolution or Validation Issues Found',
+          message:
+            err?.message && !/^API Error 422/i.test(err.message)
+              ? err.message
+              : 'A handover submission is Validated only when every row resolves to an active member (VALID) and every office is recognized. Review the rows and validation errors below, correct the CSV, and upload again.',
+        });
+        return;
+      }
+
+      setHandover(null);
       const extractedErrors = extractHandoverValidationErrors(err);
       if (extractedErrors.length > 0) {
         setStandaloneValidationErrors(extractedErrors);
@@ -226,35 +286,52 @@ export const AdminHandover: React.FC = () => {
     }
   };
 
-  const handleInspectById = async (idToFetch?: string) => {
+  const handleInspectById = async (idToFetch?: string, preserveBanners = false) => {
     const targetId = (idToFetch ?? lookupId).trim();
     if (!targetId) {
       setErrorBanner({
         title: 'Handover ID Required',
-        message: 'Enter a valid Handover ID to inspect its validation state and assignments.',
+        message: 'Enter a valid Handover ID to inspect its resolution state and assignments.',
       });
       return;
     }
 
     setIsLoadingHandover(true);
-    setErrorBanner(null);
-    setActionSuccess(null);
-    setStandaloneValidationErrors([]);
+    if (!preserveBanners) {
+      setErrorBanner(null);
+      setActionSuccess(null);
+      setStandaloneValidationErrors([]);
+    }
 
     try {
       const record = await handoverService.getHandoverById(targetId);
       setHandover(record);
       setLookupId(record.id || targetId);
     } catch (err) {
-      setErrorBanner(extractApiError(err, 'Failed to Load Handover Record'));
+      if (!preserveBanners) {
+        setErrorBanner(extractApiError(err, 'Failed to Load Handover Record'));
+      }
     } finally {
       setIsLoadingHandover(false);
     }
   };
 
+  const hasUnresolvedRows = hasUnresolvedHandoverRows(handover);
+
+  const canApprove =
+    isPresidentAuthority &&
+    Boolean(handover?.id) &&
+    isHandoverValidated(handover?.status) &&
+    !hasUnresolvedRows;
+
+  const canPublish =
+    isPresidentAuthority &&
+    Boolean(handover?.id) &&
+    isHandoverApproved(handover?.status) &&
+    !hasUnresolvedRows;
+
   const handleApproveHandover = async () => {
-    if (!handover?.id || !isPresidentAuthority) return;
-    if (!isHandoverValidated(handover.status)) return;
+    if (!handover?.id || !canApprove) return;
 
     setIsApproving(true);
     setErrorBanner(null);
@@ -266,16 +343,22 @@ export const AdminHandover: React.FC = () => {
       setActionSuccess(
         `Executive Handover #${updated.id || handover.id} has been officially Approved. You may now Publish the handover to execute the transition.`
       );
-    } catch (err) {
+    } catch (err: any) {
+      const extractedErrors = extractHandoverValidationErrors(err);
+      if (extractedErrors.length > 0) {
+        setStandaloneValidationErrors(extractedErrors);
+      }
       setErrorBanner(extractApiError(err, 'Handover Approval Failed'));
+      if (err?.statusCode === 409 && handover.id) {
+        await handleInspectById(handover.id, true);
+      }
     } finally {
       setIsApproving(false);
     }
   };
 
   const handlePublishHandover = async () => {
-    if (!handover?.id || !isPresidentAuthority) return;
-    if (!isHandoverApproved(handover.status)) return;
+    if (!handover?.id || !canPublish) return;
 
     setIsPublishing(true);
     setErrorBanner(null);
@@ -287,8 +370,15 @@ export const AdminHandover: React.FC = () => {
       setActionSuccess(
         `Executive Handover #${updated.id || handover.id} Published! The backend has executed the executive office transition.`
       );
-    } catch (err) {
+    } catch (err: any) {
+      const extractedErrors = extractHandoverValidationErrors(err);
+      if (extractedErrors.length > 0) {
+        setStandaloneValidationErrors(extractedErrors);
+      }
       setErrorBanner(extractApiError(err, 'Handover Publication Failed'));
+      if (err?.statusCode === 409 && handover.id) {
+        await handleInspectById(handover.id, true);
+      }
     } finally {
       setIsPublishing(false);
     }
@@ -301,30 +391,16 @@ export const AdminHandover: React.FC = () => {
     if (isHandoverApproved(status)) {
       return 'bg-blue-100 text-blue-800 border-blue-300';
     }
-    if (isHandoverValidated(status)) {
+    if (isHandoverValidated(status) && !hasUnresolvedRows) {
       return 'bg-amber-100 text-amber-800 border-amber-300';
     }
-    if (isHandoverInvalid(status)) {
+    if (isHandoverDraft(status) || isHandoverInvalid(status) || hasUnresolvedRows) {
       return 'bg-red-100 text-red-800 border-red-300';
     }
     return 'bg-stone-100 text-stone-700 border-stone-300';
   };
 
-  const canApprove =
-    isPresidentAuthority &&
-    Boolean(handover?.id) &&
-    isHandoverValidated(handover?.status) &&
-    (handover?.validationErrors?.length ?? 0) === 0;
-
-  const canPublish =
-    isPresidentAuthority &&
-    Boolean(handover?.id) &&
-    isHandoverApproved(handover?.status);
-
-  const combinedValidationErrors = [
-    ...(handover?.validationErrors ?? []),
-    ...standaloneValidationErrors,
-  ];
+  const displayRows: HandoverResolutionRow[] = handover?.rows ?? [];
 
   return (
     <div className="max-w-7xl mx-auto space-y-8 pb-12" id="executive-handover-view">
@@ -345,7 +421,7 @@ export const AdminHandover: React.FC = () => {
               <span className="text-[#5B0617] font-semibold">Executive Handover</span>
             </div>
 
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#1C1917] text-white text-[10px] font-bold uppercase tracking-widest mb-3">
+            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-[#1C1917] text-white text-[10px] font-bold uppercase tracking-widest mb-3">
               <Repeat size={12} className="text-[#E11D48]" />
               Presidential Executive Transition
             </div>
@@ -353,7 +429,7 @@ export const AdminHandover: React.FC = () => {
               Executive Handover & Tenure Transition
             </h1>
             <p className="text-sm text-stone-500 mt-1 max-w-2xl">
-              Upload, validate, inspect, approve, and publish the incoming executive leadership slate via the authoritative backend transition workflow.
+              Enter each incoming executive&apos;s name, academic level, subgroup, and executive office (maximum {MAX_HANDOVER_CSV_DATA_ROWS} data rows). The backend resolves members automatically and validates the incoming slate before approval and publication.
             </p>
           </div>
 
@@ -373,8 +449,8 @@ export const AdminHandover: React.FC = () => {
             >
               <Info size={15} className="text-stone-500" />
               {showOfficesReference
-                ? 'Hide Canonical Offices'
-                : `View Canonical Offices (${CANONICAL_EXECUTIVE_OFFICES.length})`}
+                ? 'Hide Canonical Reference'
+                : `View Offices & Subgroups (${CANONICAL_EXECUTIVE_OFFICES.length})`}
             </button>
           </div>
         </div>
@@ -386,20 +462,26 @@ export const AdminHandover: React.FC = () => {
               step: '1',
               title: 'Upload & Validate',
               endpoint: 'POST /api/president/handovers',
-              active: !handover || isHandoverInvalid(handover.status),
+              active:
+                !handover ||
+                isHandoverDraft(handover.status) ||
+                isHandoverInvalid(handover.status) ||
+                hasUnresolvedRows,
               done:
                 Boolean(handover) &&
+                !hasUnresolvedRows &&
                 (isHandoverValidated(handover?.status) ||
                   isHandoverApproved(handover?.status) ||
                   isHandoverPublished(handover?.status)),
             },
             {
               step: '2',
-              title: 'Inspect Slate',
+              title: 'Review Resolution',
               endpoint: 'GET /api/president/handovers/:id',
-              active: isHandoverValidated(handover?.status),
+              active: isHandoverValidated(handover?.status) && !hasUnresolvedRows,
               done:
                 Boolean(handover) &&
+                !hasUnresolvedRows &&
                 (isHandoverValidated(handover?.status) ||
                   isHandoverApproved(handover?.status) ||
                   isHandoverPublished(handover?.status)),
@@ -408,7 +490,7 @@ export const AdminHandover: React.FC = () => {
               step: '3',
               title: 'Approve Handover',
               endpoint: 'POST /api/president/handovers/:id/approve',
-              active: isHandoverValidated(handover?.status),
+              active: isHandoverValidated(handover?.status) && !hasUnresolvedRows,
               done:
                 Boolean(handover) &&
                 (isHandoverApproved(handover?.status) ||
@@ -472,32 +554,57 @@ export const AdminHandover: React.FC = () => {
           ))}
         </div>
 
-        {/* Canonical Offices Reference Drawer */}
+        {/* Canonical Subgroups & Executive Offices Reference Drawer */}
         {showOfficesReference && (
-          <div className="mt-6 p-6 rounded-2xl bg-stone-50 border border-stone-200">
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-              <h3 className="text-xs font-bold uppercase tracking-widest text-[#1C1917]">
-                Canonical Executive Offices ({CANONICAL_EXECUTIVE_OFFICES.length}) & Strict CSV Contract
-              </h3>
-              <span className="text-[11px] font-mono bg-white px-2.5 py-1 rounded-lg border border-stone-200 text-stone-700">
-                Strict CSV Header: memberId,officeId
-              </span>
+          <div className="mt-6 p-6 rounded-2xl bg-stone-50 border border-stone-200 space-y-6">
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <h3 className="text-xs font-bold uppercase tracking-widest text-[#1C1917]">
+                  CSV Columns & Canonical Values
+                </h3>
+                <span className="text-[11px] font-mono bg-white px-2.5 py-1 rounded-lg border border-stone-200 text-stone-700">
+                  CSV Header: {HANDOVER_CSV_HEADER_LINE}
+                </span>
+              </div>
+              <p className="text-xs text-stone-600">
+                Provide each incoming executive&apos;s <code className="font-mono font-bold text-[#1C1917]">name</code>, <code className="font-mono font-bold text-[#1C1917]">academicLevel</code>, <code className="font-mono font-bold text-[#1C1917]">subgroup</code>, and human-readable <code className="font-mono font-bold text-[#1C1917]">office</code> name. Internal database IDs are never required.
+              </p>
             </div>
-            <p className="text-xs text-stone-600 mb-4">
-              The required CSV header is strictly <code className="font-mono font-bold text-[#1C1917]">memberId,officeId</code> where <code className="font-mono font-bold text-[#1C1917]">memberId</code> is the fellowship member&apos;s UUID and <code className="font-mono font-bold text-[#1C1917]">officeId</code> is the executive office UUID. Invalid CSV data is never silently repaired on the frontend.
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2">
-              {CANONICAL_EXECUTIVE_OFFICES.map((office) => (
-                <div
-                  key={office}
-                  className="px-3 py-2 rounded-xl bg-white border border-stone-200/80 text-xs font-medium text-[#1C1917] flex items-center gap-1.5"
-                >
-                  <Award size={12} className="text-[#E11D48] shrink-0" />
-                  <span className="truncate" title={office}>
-                    {office}
+
+            <div>
+              <h4 className="text-[11px] font-bold uppercase tracking-widest text-stone-500 mb-2.5">
+                Canonical Subgroups ({CANONICAL_SUBGROUPS.length})
+              </h4>
+              <div className="flex flex-wrap gap-2">
+                {CANONICAL_SUBGROUPS.map((subgroup) => (
+                  <span
+                    key={subgroup}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-stone-200/80 text-xs font-semibold text-[#1C1917]"
+                  >
+                    <Users size={12} className="text-[#5B0617] shrink-0" />
+                    {subgroup}
                   </span>
-                </div>
-              ))}
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <h4 className="text-[11px] font-bold uppercase tracking-widest text-stone-500 mb-2.5">
+                Canonical Executive Offices ({CANONICAL_EXECUTIVE_OFFICES.length})
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2">
+                {CANONICAL_EXECUTIVE_OFFICES.map((office) => (
+                  <div
+                    key={office}
+                    className="px-3 py-2 rounded-xl bg-white border border-stone-200/80 text-xs font-medium text-[#1C1917] flex items-center gap-1.5"
+                  >
+                    <Award size={12} className="text-[#E11D48] shrink-0" />
+                    <span className="truncate font-semibold" title={office}>
+                      {office}
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         )}
@@ -533,13 +640,15 @@ export const AdminHandover: React.FC = () => {
           <AlertTriangle
             size={22}
             className={
-              errorBanner.isForbidden ? 'text-red-400 shrink-0 mt-0.5' : 'text-red-600 shrink-0 mt-0.5'
+              errorBanner.isForbidden
+                ? 'text-red-400 shrink-0 mt-0.5'
+                : 'text-red-600 shrink-0 mt-0.5'
             }
           />
           <div className="flex-1">
             <h3 className="text-sm font-bold">{errorBanner.title}</h3>
             <p
-              className={`text-xs mt-1 leading-relaxed ${
+              className={`text-xs mt-1 leading-relaxed whitespace-pre-line ${
                 errorBanner.isForbidden ? 'text-red-200' : 'text-red-800'
               }`}
             >
@@ -560,9 +669,12 @@ export const AdminHandover: React.FC = () => {
         </div>
       )}
 
-      {/* Standalone Backend Validation Errors (if upload threw 400/422 with row errors) */}
+      {/* Standalone Backend Validation Errors (displayed exactly as received without parsing) */}
       {!handover && standaloneValidationErrors.length > 0 && (
-        <div className="rounded-2xl border border-red-200 bg-red-50/50 overflow-hidden">
+        <div
+          className="rounded-2xl border border-red-200 bg-red-50/50 overflow-hidden"
+          data-testid="handover-standalone-validation-errors"
+        >
           <div className="px-6 py-4 bg-red-100/80 border-b border-red-200 flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <XCircle size={18} className="text-red-600" />
@@ -571,37 +683,16 @@ export const AdminHandover: React.FC = () => {
               </h3>
             </div>
             <span className="text-xs text-red-800 font-medium">
-              Fix errors in CSV and upload again
+              Correct the CSV and upload again
             </span>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-red-200/70 text-[10px] font-bold uppercase tracking-widest text-red-800">
-                  <th className="py-3 px-6">Row</th>
-                  <th className="py-3 px-6">Field / Code</th>
-                  <th className="py-3 px-6">Member / Office</th>
-                  <th className="py-3 px-6">Error Message</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-red-200/50 text-xs text-red-950">
-                {standaloneValidationErrors.map((errItem, idx) => (
-                  <tr key={idx} className="hover:bg-red-100/40">
-                    <td className="py-3 px-6 font-mono font-bold">
-                      {errItem.row !== undefined ? `Row ${errItem.row}` : '—'}
-                    </td>
-                    <td className="py-3 px-6 font-mono">
-                      {errItem.field || errItem.code || '—'}
-                    </td>
-                    <td className="py-3 px-6 font-mono text-red-800">
-                      {[errItem.memberId, errItem.officeId].filter(Boolean).join(' / ') || '—'}
-                    </td>
-                    <td className="py-3 px-6 font-medium">{errItem.message}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ul className="divide-y divide-red-200/50 text-xs text-red-950">
+            {standaloneValidationErrors.map((errItem, idx) => (
+              <li key={idx} className="py-3.5 px-6 font-medium whitespace-pre-line">
+                {errItem.message}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 
@@ -627,7 +718,8 @@ export const AdminHandover: React.FC = () => {
             <form onSubmit={handleUploadAndValidate} className="space-y-5">
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-stone-600 mb-2">
-                  Handover CSV File (<code className="text-[#E11D48]">memberId,officeId</code>)
+                  Handover CSV File (
+                  <code className="text-[#E11D48]">{HANDOVER_CSV_HEADER_LINE}</code>)
                 </label>
                 <div
                   onClick={() => fileInputRef.current?.click()}
@@ -655,7 +747,11 @@ export const AdminHandover: React.FC = () => {
                         Click to select CSV file
                       </p>
                       <p className="text-xs text-stone-500 mt-1">
-                        Header must be <span className="font-mono font-semibold text-[#1C1917]">memberId,officeId</span> (<span className="font-mono">memberId</span> = member UUID, <span className="font-mono">officeId</span> = executive office UUID)
+                        Columns must be{' '}
+                        <span className="font-mono font-semibold text-[#1C1917]">
+                          {HANDOVER_CSV_HEADER_LINE}
+                        </span>{' '}
+                        - maximum {MAX_HANDOVER_CSV_DATA_ROWS} data rows.
                       </p>
                     </div>
                   )}
@@ -665,10 +761,15 @@ export const AdminHandover: React.FC = () => {
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="block text-xs font-bold uppercase tracking-wider text-stone-600">
-                    Raw CSV Content (Sent Unmodified to Backend)
+                    CSV Content (Resolved by Backend)
                   </label>
-                  <span className="text-[11px] text-stone-400">
-                    No client-side silent repairs
+                  <span
+                    className={`text-[11px] font-mono ${
+                      isOverRowLimit ? 'text-red-600 font-bold' : 'text-stone-400'
+                    }`}
+                    data-testid="handover-row-count-indicator"
+                  >
+                    {csvDataRowCount} / {MAX_HANDOVER_CSV_DATA_ROWS} data rows
                   </span>
                 </div>
                 <textarea
@@ -680,15 +781,32 @@ export const AdminHandover: React.FC = () => {
                       setSelectedFile(null);
                     }
                   }}
-                  placeholder={'memberId,officeId\n00000000-0000-0000-0000-000000000001,00000000-0000-0000-0000-000000000101\n00000000-0000-0000-0000-000000000002,00000000-0000-0000-0000-000000000102'}
-                  className="w-full px-4 py-3 rounded-xl border border-stone-200 font-mono text-xs text-stone-800 focus:outline-none focus:border-[#1C1917]"
+                  placeholder={HANDOVER_CSV_TEMPLATE}
+                  className={`w-full px-4 py-3 rounded-xl border font-mono text-xs text-stone-800 focus:outline-none ${
+                    isOverRowLimit
+                      ? 'border-red-400 focus:border-red-600 bg-red-50/20'
+                      : 'border-stone-200 focus:border-[#1C1917]'
+                  }`}
                   id="handover-csv-textarea"
                 />
+                {isOverRowLimit && (
+                  <p
+                    className="mt-2 text-xs text-red-700 font-medium flex items-center gap-1.5"
+                    data-testid="handover-row-limit-warning"
+                  >
+                    <AlertTriangle size={14} className="text-red-600 shrink-0" />
+                    <span>
+                      Maximum {MAX_HANDOVER_CSV_DATA_ROWS} data rows allowed. Your CSV currently contains {csvDataRowCount} data rows.
+                    </span>
+                  </p>
+                )}
               </div>
 
               <div className="pt-2 flex items-center justify-between gap-4">
                 <p className="text-[11px] text-stone-500">
-                  Uploading validates the CSV via <code className="font-mono">POST /api/president/handovers</code>. It will <strong>not</strong> publish changes until you explicitly approve and publish.
+                  Uploading resolves members and validates offices via{' '}
+                  <code className="font-mono">POST /api/president/handovers</code>. It will{' '}
+                  <strong>not</strong> publish changes until you explicitly approve and publish.
                 </p>
                 <button
                   type="submit"
@@ -717,7 +835,7 @@ export const AdminHandover: React.FC = () => {
           </div>
         </div>
 
-        {/* Step 2: Inspect Existing Handover & Publication Rules */}
+        {/* Step 2: Inspect Existing Handover & Resolution Rules */}
         <div className="lg:col-span-5 space-y-6">
           <div className="bg-white rounded-[2rem] p-8 border border-stone-200/80 shadow-sm">
             <span className="text-[10px] font-bold uppercase tracking-widest text-stone-500">
@@ -727,7 +845,9 @@ export const AdminHandover: React.FC = () => {
               Load Handover by ID
             </h2>
             <p className="text-xs text-stone-500 mb-4">
-              Retrieve an existing handover record from <code className="font-mono text-stone-700">GET /api/president/handovers/:id</code> to inspect validation results or complete approval and publication.
+              Retrieve an existing handover record from{' '}
+              <code className="font-mono text-stone-700">GET /api/president/handovers/:id</code>{' '}
+              to inspect its status, validation errors, or complete approval and publication.
             </p>
             <div className="flex gap-2">
               <div className="relative flex-1">
@@ -761,31 +881,38 @@ export const AdminHandover: React.FC = () => {
             </div>
           </div>
 
-          {/* Backend Publication Authority Notice */}
+          {/* Backend Resolution & Publication Authority Notice */}
           <div className="bg-[#1C1917] text-white rounded-[2rem] p-8 shadow-sm">
             <div className="flex items-center gap-2.5 mb-4">
               <Lock size={16} className="text-[#E11D48]" />
               <h3 className="text-xs font-bold uppercase tracking-widest text-stone-300">
-                Authoritative Handover Lifecycle Rules
+                Authoritative Handover Resolution Rules
               </h3>
             </div>
             <ul className="space-y-2.5 text-xs text-stone-300 leading-relaxed">
               <li className="flex items-start gap-2">
                 <Check size={14} className="text-emerald-400 shrink-0 mt-0.5" />
                 <span>
-                  <strong>Strict CSV Contract (<code className="text-amber-300 font-mono">memberId,officeId</code>):</strong> Header must be <code className="text-amber-300 font-mono">memberId,officeId</code> where each row provides <code className="text-amber-300 font-mono">memberId</code> (fellowship user&apos;s UUID) and <code className="text-amber-300 font-mono">officeId</code> (executive office UUID).
+                  <strong>Human-Readable CSV (<code className="text-amber-300 font-mono">{HANDOVER_CSV_HEADER_LINE}</code>):</strong>{' '}
+                  Enter each incoming executive&apos;s name, academic level, canonical subgroup, and human-readable executive office name (up to {MAX_HANDOVER_CSV_DATA_ROWS} rows). The backend resolves member identity automatically.
                 </span>
               </li>
               <li className="flex items-start gap-2">
                 <Check size={14} className="text-emerald-400 shrink-0 mt-0.5" />
                 <span>
-                  <strong>Two-Stage Presidential Sign-Off:</strong> A handover must first be <code className="text-amber-300 font-mono">Validated</code>, then explicitly <code className="text-amber-300 font-mono">Approved</code> before <code className="text-amber-300 font-mono">Publish</code> is enabled.
+                  <strong>Strict Resolution Outcomes:</strong> Each row resolves as{' '}
+                  <code className="text-emerald-400 font-mono">VALID</code>,{' '}
+                  <code className="text-amber-300 font-mono">AMBIGUOUS</code>,{' '}
+                  <code className="text-red-400 font-mono">NOT_FOUND</code>, or{' '}
+                  <code className="text-orange-300 font-mono">INACTIVE</code>. Only when every row is <code className="text-emerald-400 font-mono">VALID</code> does the handover become <code className="text-amber-300 font-mono">Validated</code>.
                 </span>
               </li>
               <li className="flex items-start gap-2">
                 <Check size={14} className="text-emerald-400 shrink-0 mt-0.5" />
                 <span>
-                  <strong>Atomic Tenure Transition:</strong> Publishing ends outgoing executive assignments, activates incoming executive offices, and logs a permanent audit trail on the backend.
+                  <strong>Atomic Tenure Transition:</strong> Once{' '}
+                  <code className="text-amber-300 font-mono">Approved</code> and{' '}
+                  <code className="text-amber-300 font-mono">Published</code>, the backend re-verifies active member status and transitions all executive offices transactionally.
                 </span>
               </li>
             </ul>
@@ -803,21 +930,27 @@ export const AdminHandover: React.FC = () => {
             <div>
               <div className="flex flex-wrap items-center gap-3 mb-2">
                 <span
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${getStatusBadgeStyle(
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-bold border ${getStatusBadgeStyle(
                     handover.status
                   )}`}
                   data-testid="handover-status-badge"
                 >
-                  {isHandoverInvalid(handover.status) ? (
-                    <XCircle size={14} />
+                  {isHandoverDraft(handover.status) ||
+                  isHandoverInvalid(handover.status) ||
+                  hasUnresolvedRows ? (
+                    <AlertTriangle size={14} />
                   ) : (
                     <CheckCircle2 size={14} />
                   )}
-                  {handover.status}
+                  {hasUnresolvedRows && isHandoverValidated(handover.status)
+                    ? 'Draft'
+                    : handover.status}
                 </span>
-                <span className="text-xs font-mono text-stone-500 bg-stone-100 px-3 py-1 rounded-lg">
-                  ID: {handover.id || 'N/A'}
-                </span>
+                {handover.id && (
+                  <span className="text-xs font-mono text-stone-500 bg-stone-100 px-3 py-1 rounded-lg">
+                    Record: {handover.id}
+                  </span>
+                )}
                 {handover.academicSessionId && (
                   <span className="text-xs font-bold text-stone-700 bg-stone-100 px-3 py-1 rounded-lg">
                     Session: {handover.academicSessionId}
@@ -825,7 +958,7 @@ export const AdminHandover: React.FC = () => {
                 )}
               </div>
               <h2 className="font-serif text-2xl text-[#1C1917]">
-                Handover Verification & Lifecycle Control
+                Handover Resolution & Lifecycle Control
               </h2>
               <div className="flex flex-wrap gap-4 text-xs text-stone-500 mt-1">
                 {handover.createdAt && (
@@ -896,9 +1029,12 @@ export const AdminHandover: React.FC = () => {
             </div>
           </div>
 
-          {/* Backend Validation Errors Section */}
+          {/* Backend Validation Errors Section (displayed directly without parsing) */}
           {handover.validationErrors.length > 0 && (
-            <div className="rounded-2xl border border-red-200 bg-red-50/50 overflow-hidden">
+            <div
+              className="rounded-2xl border border-red-200 bg-red-50/50 overflow-hidden"
+              data-testid="handover-validation-errors"
+            >
               <div className="px-6 py-4 bg-red-100/80 border-b border-red-200 flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   <XCircle size={18} className="text-red-600" />
@@ -907,52 +1043,36 @@ export const AdminHandover: React.FC = () => {
                   </h3>
                 </div>
                 <span className="text-xs text-red-800 font-medium">
-                  Approval & publication are blocked until all validation errors are resolved
+                  Remain in Draft until all validation errors are resolved
                 </span>
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-red-200/70 text-[10px] font-bold uppercase tracking-widest text-red-800">
-                      <th className="py-3 px-6">Row</th>
-                      <th className="py-3 px-6">Field / Code</th>
-                      <th className="py-3 px-6">Member / Office</th>
-                      <th className="py-3 px-6">Error Message</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-red-200/50 text-xs text-red-950">
-                    {handover.validationErrors.map((errItem, idx) => (
-                      <tr key={idx} className="hover:bg-red-100/40">
-                        <td className="py-3 px-6 font-mono font-bold">
-                          {errItem.row !== undefined ? `Row ${errItem.row}` : '—'}
-                        </td>
-                        <td className="py-3 px-6 font-mono">
-                          {errItem.field || errItem.code || '—'}
-                        </td>
-                        <td className="py-3 px-6 font-mono text-red-800">
-                          {[errItem.memberId, errItem.officeId].filter(Boolean).join(' / ') || '—'}
-                        </td>
-                        <td className="py-3 px-6 font-medium">{errItem.message}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <ul className="divide-y divide-red-200/50 text-xs text-red-950">
+                {handover.validationErrors.map((errItem, idx) => (
+                  <li key={idx} className="py-3.5 px-6 font-medium whitespace-pre-line">
+                    {errItem.message}
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
 
-          {/* Validated / Incoming Assignments Table */}
+          {/* Resolution Results / Incoming Executive Slate */}
           <div>
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
               <h3 className="text-xs font-bold uppercase tracking-widest text-stone-500">
-                Incoming Executive Assignments ({handover.assignments.length})
+                Member Resolution & Incoming Executive Slate ({displayRows.length})
               </h3>
-              {isHandoverValidated(handover.status) && (
+              {canApprove && (
                 <span className="text-xs text-amber-700 font-medium">
                   Validated • Ready for Presidential Approval
                 </span>
               )}
-              {isHandoverApproved(handover.status) && (
+              {(isHandoverDraft(handover.status) || hasUnresolvedRows) && (
+                <span className="text-xs text-red-700 font-medium">
+                  Draft • Resolve all unmatched, ambiguous, or inactive rows in the CSV and upload again
+                </span>
+              )}
+              {isHandoverApproved(handover.status) && !hasUnresolvedRows && (
                 <span className="text-xs text-blue-700 font-medium">
                   Approved • Ready to Publish
                 </span>
@@ -964,57 +1084,195 @@ export const AdminHandover: React.FC = () => {
               )}
             </div>
 
-            {handover.assignments.length === 0 ? (
-              <div className="p-8 rounded-2xl bg-stone-50 border border-stone-200/60 text-center text-xs text-stone-500">
-                No validated executive assignment rows returned for this handover record.
+            {displayRows.length === 0 ? (
+              <div
+                className="p-8 rounded-2xl bg-stone-50 border border-stone-200/60 text-center text-xs text-stone-600 space-y-1"
+                data-testid="handover-no-rows-notice"
+              >
+                <p className="font-semibold text-stone-700">
+                  Per-row resolution details are not included in reloaded handover records.
+                </p>
+                <p className="text-stone-500">
+                  Current status (<span className="font-mono font-semibold">{handover.status}</span>) and any validation errors are shown above. Upload a CSV to view row-by-row resolution details.
+                </p>
               </div>
             ) : (
-              <div className="overflow-x-auto rounded-2xl border border-stone-200">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-stone-50 border-b border-stone-200 text-[10px] font-bold uppercase tracking-widest text-stone-500">
-                      <th className="py-3.5 px-6">Executive Office</th>
-                      <th className="py-3.5 px-6">Incoming Member</th>
-                      <th className="py-3.5 px-6">Member ID</th>
-                      <th className="py-3.5 px-6">Department / Level</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-stone-200/70 text-xs">
-                    {handover.assignments.map((row, idx) => (
-                      <tr
-                        key={`${row.officeId}-${row.memberId}-${idx}`}
-                        className="hover:bg-stone-50/80"
+              <div className="space-y-4" data-testid="handover-resolution-rows">
+                {displayRows.map((row, idx) => {
+                  const levelAndSubgroup = formatLevelAndSubgroup(row);
+                  const criteriaSummary = formatMemberCriteria(row);
+
+                  if (row.result === 'NOT_FOUND') {
+                    return (
+                      <div
+                        key={`${row.office}-${row.name}-${idx}`}
+                        className="p-5 rounded-2xl border border-red-200 bg-red-50/60 space-y-2.5"
+                        data-testid={`handover-row-not-found-${idx}`}
                       >
-                        <td className="py-3.5 px-6 font-bold text-[#1C1917]">
-                          <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-red-100 text-red-800 border border-red-300 text-xs font-bold">
+                            <XCircle size={14} className="text-red-600 shrink-0" />
+                            <span>NOT_FOUND</span>
+                          </span>
+                          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1C1917]">
                             <Award size={14} className="text-[#E11D48] shrink-0" />
-                            <span>{renderOfficeLabel(row)}</span>
+                            <span>{row.office || '-'}</span>
+                          </span>
+                        </div>
+
+                        <div className="text-xs text-red-950 space-y-1">
+                          <p className="font-semibold">No existing member matches:</p>
+                          <p className="font-bold text-sm text-[#1C1917]">{criteriaSummary}</p>
+                        </div>
+
+                        <p className="text-xs text-red-800">
+                          Please verify the member&apos;s name, academic level, and canonical subgroup in your CSV and upload again.
+                        </p>
+                      </div>
+                    );
+                  }
+
+                  if (row.result === 'INACTIVE') {
+                    return (
+                      <div
+                        key={`${row.office}-${row.name}-${idx}`}
+                        className="p-5 rounded-2xl border border-orange-300 bg-orange-50/60 space-y-2.5"
+                        data-testid={`handover-row-inactive-${idx}`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-orange-100 text-orange-900 border border-orange-300 text-xs font-bold">
+                            <UserX size={14} className="text-orange-700 shrink-0" />
+                            <span>INACTIVE</span>
+                          </span>
+                          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1C1917]">
+                            <Award size={14} className="text-[#E11D48] shrink-0" />
+                            <span>{row.office || '-'}</span>
+                          </span>
+                        </div>
+
+                        <div className="text-xs text-orange-950 space-y-1">
+                          <p className="font-semibold">Matched member is inactive or suspended:</p>
+                          <p className="font-bold text-sm text-[#1C1917]">{criteriaSummary}</p>
+                          {row.department && (
+                            <p className="text-xs text-stone-600 flex items-center gap-1.5 pt-0.5">
+                              <Building2 size={12} className="text-stone-400 shrink-0" />
+                              <span>{row.department}</span>
+                            </p>
+                          )}
+                        </div>
+
+                        <p className="text-xs text-orange-900">
+                          Exactly one member matched the identity criteria, but that member is suspended or is not an active student. Please correct the CSV or resolve the member&apos;s status through the appropriate backend workflow before uploading again.
+                        </p>
+                      </div>
+                    );
+                  }
+
+                  if (row.result === 'AMBIGUOUS') {
+                    const candidates = row.candidates ?? [];
+                    return (
+                      <div
+                        key={`${row.office}-${row.name}-${idx}`}
+                        className="p-5 rounded-2xl border border-amber-300 bg-amber-50/60 space-y-3"
+                        data-testid={`handover-row-ambiguous-${idx}`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold">
+                            <AlertTriangle size={14} className="text-amber-700 shrink-0" />
+                            <span>AMBIGUOUS</span>
+                          </span>
+                          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1C1917]">
+                            <Award size={14} className="text-[#E11D48] shrink-0" />
+                            <span>{row.office || '-'}</span>
+                          </span>
+                        </div>
+
+                        <div className="text-xs text-amber-950 space-y-1">
+                          <p className="font-semibold">More than one member matches:</p>
+                          <p className="font-bold text-sm text-[#1C1917]">{criteriaSummary}</p>
+                        </div>
+
+                        {candidates.length > 0 && (
+                          <div className="pt-1 space-y-2">
+                            <p className="text-[11px] font-bold uppercase tracking-wider text-amber-900">
+                              Matching Candidates ({candidates.length})
+                            </p>
+                            <ol className="space-y-2">
+                              {candidates.map((candidate, cIdx) => (
+                                <li
+                                  key={`${candidate.name}-${candidate.department}-${cIdx}`}
+                                  className="p-3 rounded-xl bg-white border border-amber-200/80 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                                  data-testid={`handover-row-${idx}-candidate-${cIdx}`}
+                                >
+                                  <div className="space-y-0.5">
+                                    <div className="font-bold text-[#1C1917] flex items-center gap-2">
+                                      <span className="text-amber-800">{cIdx + 1}.</span>
+                                      <User size={13} className="text-stone-400 shrink-0" />
+                                      <span>{candidate.name}</span>
+                                    </div>
+                                    <div className="text-stone-600 font-medium pl-5">
+                                      {[candidate.academicLevel, candidate.subgroup]
+                                        .filter(Boolean)
+                                        .join(' · ')}
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center gap-1.5 text-stone-700 font-semibold">
+                                    <Building2 size={13} className="text-stone-400 shrink-0" />
+                                    <span>{candidate.department || '-'}</span>
+                                  </div>
+                                </li>
+                              ))}
+                            </ol>
                           </div>
-                        </td>
-                        <td className="py-3.5 px-6 font-medium text-stone-800">
-                          <div className="flex items-center gap-2">
-                            <User size={13} className="text-stone-400 shrink-0" />
-                            <span>{renderMemberLabel(row)}</span>
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-6 font-mono text-stone-600">
-                          {row.memberId || '—'}
-                        </td>
-                        <td className="py-3.5 px-6 text-stone-600">
-                          <div className="flex items-center gap-2">
-                            <Building2 size={13} className="text-stone-400 shrink-0" />
-                            <span>
-                              {renderDepartmentLabel(row)}
-                              {renderAcademicLevelLabel(row) !== '—'
-                                ? ` (${renderAcademicLevelLabel(row)})`
-                                : ''}
-                            </span>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                        )}
+
+                        <p className="text-xs text-amber-900">
+                          Please correct the CSV if the supplied information does not uniquely identify the intended member and upload again.
+                        </p>
+                      </div>
+                    );
+                  }
+
+                  // VALID row
+                  return (
+                    <div
+                      key={`${row.office}-${row.name}-${idx}`}
+                      className="p-5 rounded-2xl border border-emerald-200 bg-emerald-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                      data-testid={`handover-row-valid-${idx}`}
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-bold">
+                            <CheckCircle2 size={13} className="text-emerald-600 shrink-0" />
+                            <span>VALID</span>
+                          </span>
+                        </div>
+                        <p className="text-sm font-bold text-[#1C1917] pt-1">
+                          ✓ {row.name || '-'}
+                        </p>
+                        {levelAndSubgroup && (
+                          <p className="text-xs text-stone-600 font-medium">{levelAndSubgroup}</p>
+                        )}
+                        {row.department && (
+                          <p className="text-xs text-stone-500 flex items-center gap-1.5 pt-0.5">
+                            <Building2 size={12} className="text-stone-400 shrink-0" />
+                            <span>{row.department}</span>
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="sm:text-right">
+                        <span className="text-[10px] font-bold uppercase tracking-widest text-stone-400 block">
+                          Executive Office
+                        </span>
+                        <div className="inline-flex items-center gap-1.5 text-sm font-bold text-[#1C1917] mt-0.5">
+                          <Award size={15} className="text-[#E11D48] shrink-0" />
+                          <span>{row.office || '-'}</span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

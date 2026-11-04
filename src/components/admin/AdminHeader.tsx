@@ -34,6 +34,7 @@ const ALL_ADMIN_ROLES: AdminRole[] = [
   'President / Executive',
   'VP / FS Coordinator',
   'Publicity Coordinator',
+  'Technical Administrator',
   'Bible Study Coordinator',
   'General Secretary',
   'Organizing Coordinator',

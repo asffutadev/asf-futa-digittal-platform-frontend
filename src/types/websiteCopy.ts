@@ -127,6 +127,37 @@ export const CORE_SECTION_KEYS = [
 
 export type CoreSectionKey = typeof CORE_SECTION_KEYS[number];
 
+export const CORE_SECTION_TYPES: ReadonlyArray<ControlledSectionType> = [
+  'hero',
+  'about',
+  'schedule',
+  'life',
+  'visit',
+  'cta',
+];
+
+export function isCoreWebsiteSection(
+  section: Partial<Pick<DynamicWebsiteSection, 'id' | 'sectionKey' | 'isCore' | 'type'>> | null | undefined
+): boolean {
+  if (!section) return false;
+  if (section.isCore === true) return true;
+  const key = section.sectionKey || section.id;
+  if (key && CORE_SECTION_KEYS.includes(key as CoreSectionKey)) {
+    return true;
+  }
+  if (section.type && CORE_SECTION_TYPES.includes(section.type)) {
+    return true;
+  }
+  return false;
+}
+
+export function isCustomWebsiteSection(
+  section: Partial<Pick<DynamicWebsiteSection, 'id' | 'sectionKey' | 'isCore' | 'type'>> | null | undefined
+): boolean {
+  if (!section) return false;
+  return !isCoreWebsiteSection(section);
+}
+
 export interface DynamicWebsiteSection {
   id: string;
   sectionKey?: string;

@@ -31,7 +31,7 @@ interface AboutSectionProps {
 
 export default function AboutSection({ aboutContent }: AboutSectionProps = {}) {
   const { about: fallbackAbout } = useWebsiteCopy();
-  const about = aboutContent || fallbackAbout;
+  const about = aboutContent ?? fallbackAbout;
   const { asset } = useMediaPlacement('public.about.community_photo');
 
   return (
@@ -64,10 +64,10 @@ export default function AboutSection({ aboutContent }: AboutSectionProps = {}) {
           </div>
           <div className="order-1 lg:order-2 flex flex-col gap-6">
             <h2 className="font-display-reading text-4xl sm:text-5xl text-[#18181B] leading-tight">
-              {about.headline}
+              {about?.headline ?? ''}
             </h2>
             <div className="font-body-reading text-lg text-stone-600 space-y-4 whitespace-pre-wrap">
-              {about.description.split('\n\n').map((paragraph, index) => (
+              {(about?.description ?? '').split('\n\n').map((paragraph, index) => (
                 <p key={index}>{paragraph}</p>
               ))}
             </div>

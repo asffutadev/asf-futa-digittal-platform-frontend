@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { 
   Search, 
@@ -15,19 +15,18 @@ import {
   AlertCircle,
   Loader2,
   RefreshCw,
-  Info,
-  Clock,
   CheckCircle2,
   XCircle,
-  FileText
+  Layers
 } from 'lucide-react';
-import { FSAdmissionAdminView, FSAdmissionStatusFilter } from '../../types';
+import { FSAdmissionAdminView, FSAdmissionStatusFilter, FSClass } from '../../types';
 import { fsService } from '../../services/fs/fs.service';
 
 export const AdminFSAdmissions: React.FC = () => {
   const navigate = useNavigate();
 
   const [admissions, setAdmissions] = useState<FSAdmissionAdminView[]>([]);
+  const [classes, setClasses] = useState<FSClass[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
@@ -44,33 +43,61 @@ export const AdminFSAdmissions: React.FC = () => {
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [reviewSuccess, setReviewSuccess] = useState<string | null>(null);
 
-  const loadAdmissions = async (filter: FSAdmissionStatusFilter) => {
+  const activeClasses = classes.filter(c => c.isActive);
+
+  const loadAdmissions = useCallback(async (filter: FSAdmissionStatusFilter) => {
     setIsLoading(true);
     setError(null);
     setErrorCode(null);
 
     try {
-      const data = await fsService.getAdminAdmissions(filter === 'ALL' ? undefined : filter);
-      setAdmissions(data);
+      const [admissionsRes, classesRes] = await Promise.allSettled([
+        fsService.getAdminAdmissions(filter === 'ALL' ? undefined : filter),
+        fsService.getClasses(),
+      ]);
+
+      if (admissionsRes.status === 'fulfilled') {
+        setAdmissions(Array.isArray(admissionsRes.value) ? admissionsRes.value : []);
+      } else {
+        throw admissionsRes.reason;
+      }
+
+      if (classesRes.status === 'fulfilled') {
+        const clsList = Array.isArray(classesRes.value) ? classesRes.value : [];
+        setClasses(clsList);
+        const firstActive = clsList.find(c => c.isActive);
+        if (firstActive && !assignedClassId) {
+          setAssignedClassId(firstActive.id);
+        }
+      }
     } catch (err: any) {
-      const code = err.code || (err.statusCode === 403 ? 'PERMISSION_DENIED' : 'FETCH_ERROR');
+      const code =
+        err.code ||
+        (err.statusCode === 401
+          ? 'UNAUTHENTICATED'
+          : err.statusCode === 403
+          ? 'OFFICE_REQUIRED'
+          : 'FETCH_ERROR');
       setErrorCode(code);
-      if (code === 'PERMISSION_DENIED' || err.statusCode === 403) {
-        setError('You lack permission to review Foundational School admission applications.');
+      if (code === 'OFFICE_REQUIRED' || code === 'PERMISSION_DENIED' || err.statusCode === 403) {
+        setError('Access denied (403 OFFICE_REQUIRED): Only the Vice President office can review Fellowship School admission applications.');
+      } else if (code === 'UNAUTHENTICATED' || err.statusCode === 401) {
+        setError('Your session is unauthenticated (401). Please sign in again.');
       } else {
         setError(err.message || 'Failed to load admission applications from the server.');
       }
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [assignedClassId]);
 
   const handleReviewSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedApplication) return;
 
-    if (reviewDecision === 'Approved' && !assignedClassId.trim()) {
-      setReviewError('A valid FS Class ID is required when approving an application.');
+    const trimmedClassId = assignedClassId.trim();
+    if (reviewDecision === 'Approved' && !trimmedClassId) {
+      setReviewError('An active FS Class is required when approving an application.');
       return;
     }
 
@@ -81,38 +108,53 @@ export const AdminFSAdmissions: React.FC = () => {
     try {
       const updated = await fsService.reviewAdmission(selectedApplication.id, {
         status: reviewDecision,
-        classId: reviewDecision === 'Approved' ? assignedClassId.trim() : undefined,
-        reviewNotes: reviewNotes.trim() || undefined
+        classId: reviewDecision === 'Approved' ? trimmedClassId : undefined,
+        reviewNotes: reviewNotes.trim() || undefined,
       });
 
       // Update in local state
       setAdmissions(prev => prev.map(a => a.id === selectedApplication.id ? {
         ...a,
         status: updated.status as any,
-        assignedClassId: updated.assignedClassId || assignedClassId.trim(),
+        assignedClassId: updated.assignedClassId || (reviewDecision === 'Approved' ? trimmedClassId : null),
         reviewedAt: updated.reviewedAt || new Date().toISOString(),
-        reviewNotes: updated.reviewNotes || reviewNotes.trim()
+        reviewNotes: updated.reviewNotes || reviewNotes.trim() || null,
       } : a));
 
       setSelectedApplication(prev => prev ? {
         ...prev,
         status: updated.status as any,
-        assignedClassId: updated.assignedClassId || assignedClassId.trim(),
+        assignedClassId: updated.assignedClassId || (reviewDecision === 'Approved' ? trimmedClassId : null),
         reviewedAt: updated.reviewedAt || new Date().toISOString(),
-        reviewNotes: updated.reviewNotes || reviewNotes.trim()
+        reviewNotes: updated.reviewNotes || reviewNotes.trim() || null,
       } : null);
 
-      setReviewSuccess(`Application ${reviewDecision.toLowerCase()} successfully.`);
+      setReviewSuccess(
+        reviewDecision === 'Approved'
+          ? 'Application approved and applicant enrolled into the selected FS class.'
+          : 'Application rejected successfully.'
+      );
       setTimeout(() => {
         setReviewSuccess(null);
       }, 4000);
     } catch (err: any) {
-      if (err.statusCode === 409 || err.code === 'ADMISSION_ALREADY_REVIEWED') {
-        setReviewError('This application has already been reviewed.');
-      } else if (err.statusCode === 400) {
-        setReviewError(err.message || 'Invalid review submission data.');
+      const code = err?.code || '';
+      if (code === 'ALREADY_REVIEWED' || code === 'ADMISSION_ALREADY_REVIEWED') {
+        setReviewError('This application has already been reviewed (ALREADY_REVIEWED).');
+      } else if (code === 'ALREADY_IN_SUBGROUP') {
+        setReviewError('Applicant is already a member of a fellowship subgroup and cannot be enrolled in Fellowship School (ALREADY_IN_SUBGROUP).');
+      } else if (code === 'ALREADY_FS_STUDENT') {
+        setReviewError('Applicant is already enrolled as a Fellowship School student (ALREADY_FS_STUDENT).');
+      } else if (code === 'CLASS_REQUIRED') {
+        setReviewError('A valid active classId is required when approving an admission application (CLASS_REQUIRED).');
+      } else if (code === 'CLASS_NOT_FOUND') {
+        setReviewError('The selected Fellowship School class could not be found (CLASS_NOT_FOUND).');
+      } else if (code === 'CLASS_NOT_ACTIVE') {
+        setReviewError('The selected Fellowship School class is not active. Only active classes can receive new students (CLASS_NOT_ACTIVE).');
+      } else if (code === 'OFFICE_REQUIRED' || err?.statusCode === 403) {
+        setReviewError('Access denied (403 OFFICE_REQUIRED): Only the Vice President office is authorized to review admissions.');
       } else {
-        setReviewError(err.message || 'Failed to submit admission review.');
+        setReviewError(err?.message || 'Failed to submit admission review.');
       }
     } finally {
       setIsSubmittingReview(false);
@@ -121,7 +163,7 @@ export const AdminFSAdmissions: React.FC = () => {
 
   useEffect(() => {
     loadAdmissions(statusFilter);
-  }, [statusFilter]);
+  }, [statusFilter, loadAdmissions]);
 
   const filteredAdmissions = admissions.filter((app) => {
     if (!searchQuery.trim()) return true;
@@ -133,6 +175,12 @@ export const AdminFSAdmissions: React.FC = () => {
     return matchName || matchEmail || matchLevel || matchTestimony;
   });
 
+  const getClassLabel = (classId: string | null) => {
+    if (!classId) return null;
+    const found = classes.find(c => c.id === classId);
+    return found ? `${found.name} (${found.academicSession})` : classId;
+  };
+
   return (
     <div className="space-y-6 select-none" id="fs-admissions-screen">
       
@@ -143,13 +191,13 @@ export const AdminFSAdmissions: React.FC = () => {
             <span className="px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-widest bg-[#5B0617] text-white rounded">
               ADMISSIONS QUEUE
             </span>
-            <span className="text-xs text-[#52525B] font-medium">• Foundational School Applications</span>
+            <span className="text-xs text-[#52525B] font-medium">• Fellowship School Applications</span>
           </div>
           <h1 className="text-xl sm:text-2xl font-serif font-bold text-[#18181B] tracking-tight">
-            Student Applications & Admissions
+            Student Applications &amp; Admissions
           </h1>
           <p className="text-xs sm:text-sm text-[#52525B] mt-1">
-            Review incoming Foundational School student admission requests, verify salvation testimonies, and monitor application statuses.
+            Review incoming Fellowship School student admission requests, verify salvation testimonies, and assign approved applicants to an active FS class.
           </p>
         </div>
 
@@ -179,8 +227,9 @@ export const AdminFSAdmissions: React.FC = () => {
       {/* Permission / Fetch Error Banner */}
       {error && (
         <div
+          role="alert"
           className={`p-4 rounded-2xl border flex items-start gap-3 text-xs ${
-            errorCode === 'PERMISSION_DENIED'
+            errorCode === 'OFFICE_REQUIRED' || errorCode === 'PERMISSION_DENIED'
               ? 'bg-amber-50 border-amber-200 text-amber-900'
               : 'bg-rose-50 border-rose-200 text-rose-900'
           }`}
@@ -189,7 +238,9 @@ export const AdminFSAdmissions: React.FC = () => {
           <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
           <div className="space-y-1">
             <span className="font-bold text-sm block">
-              {errorCode === 'PERMISSION_DENIED' ? 'Access Restricted' : 'Error Loading Applications'}
+              {errorCode === 'OFFICE_REQUIRED' || errorCode === 'PERMISSION_DENIED'
+                ? 'Vice President Office Authorization Required'
+                : 'Error Loading Applications'}
             </span>
             <p className="leading-relaxed">{error}</p>
           </div>
@@ -242,13 +293,17 @@ export const AdminFSAdmissions: React.FC = () => {
               ? 'No admission applications match your search query.'
               : statusFilter !== 'ALL'
               ? `No applications found with status "${statusFilter}".`
-              : 'No Foundational School admission applications found in the queue.'}
+              : 'No Fellowship School admission applications found in the queue.'}
           </div>
         ) : (
           filteredAdmissions.map((app) => (
             <div
               key={app.id}
-              onClick={() => setSelectedApplication(app)}
+              onClick={() => {
+                setSelectedApplication(app);
+                setReviewError(null);
+                setReviewSuccess(null);
+              }}
               className="bg-white rounded-2xl border border-[#E4E4E7] p-5 shadow-xs hover:border-[#5B0617] transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-4 group"
               id={`fs-admission-card-${app.id}`}
             >
@@ -289,7 +344,7 @@ export const AdminFSAdmissions: React.FC = () => {
 
                 {app.testimony ? (
                   <p className="text-xs text-[#52525B] line-clamp-2 italic bg-[#FAF8F5] p-2.5 rounded-lg border border-[#E4E4E7]/60">
-                    "{app.testimony}"
+                    &ldquo;{app.testimony}&rdquo;
                   </p>
                 ) : (
                   <p className="text-[11px] text-[#A1A1AA] italic">
@@ -303,6 +358,8 @@ export const AdminFSAdmissions: React.FC = () => {
                   onClick={(e) => {
                     e.stopPropagation();
                     setSelectedApplication(app);
+                    setReviewError(null);
+                    setReviewSuccess(null);
                   }}
                   className="px-3.5 py-2 rounded-xl bg-[#FAF8F5] border border-[#E4E4E7] text-[#18181B] text-xs font-bold hover:bg-white hover:border-[#5B0617] transition-all"
                   id={`review-app-btn-${app.id}`}
@@ -319,6 +376,9 @@ export const AdminFSAdmissions: React.FC = () => {
       {selectedApplication && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-150"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="fs-dossier-modal-title"
           id="fs-application-dossier-modal"
           onClick={() => setSelectedApplication(null)}
         >
@@ -330,9 +390,9 @@ export const AdminFSAdmissions: React.FC = () => {
             <div className="flex items-start justify-between pb-3 border-b border-[#E4E4E7]">
               <div>
                 <span className="text-[10px] font-extrabold uppercase tracking-widest text-[#805600]">
-                  FOUNDATIONAL SCHOOL ADMISSION DOSSIER
+                  FELLOWSHIP SCHOOL ADMISSION DOSSIER
                 </span>
-                <h2 className="text-lg font-serif font-bold text-[#18181B] mt-0.5">
+                <h2 id="fs-dossier-modal-title" className="text-lg font-serif font-bold text-[#18181B] mt-0.5">
                   {selectedApplication.applicantName}
                 </h2>
                 <p className="text-xs text-[#52525B]">
@@ -388,8 +448,8 @@ export const AdminFSAdmissions: React.FC = () => {
                 </div>
                 {selectedApplication.assignedClassId && (
                   <div className="sm:col-span-2">
-                    <span className="text-[10px] font-bold text-[#52525B] uppercase block">Assigned Class ID:</span>
-                    <span className="font-mono text-[#18181B]">{selectedApplication.assignedClassId}</span>
+                    <span className="text-[10px] font-bold text-[#52525B] uppercase block">Assigned Class:</span>
+                    <span className="font-mono text-[#18181B]">{getClassLabel(selectedApplication.assignedClassId)}</span>
                   </div>
                 )}
               </div>
@@ -397,7 +457,7 @@ export const AdminFSAdmissions: React.FC = () => {
               {/* Personal Testimony */}
               <div className="space-y-1">
                 <span className="font-bold text-[#18181B] uppercase text-[10px] tracking-wider">
-                  Salvation Testimony & Motivation:
+                  Salvation Testimony &amp; Motivation:
                 </span>
                 <div className="p-3.5 bg-[#FAF8F5] rounded-xl border border-[#E4E4E7] text-[#18181B] leading-relaxed">
                   {selectedApplication.testimony ? (
@@ -434,10 +494,10 @@ export const AdminFSAdmissions: React.FC = () => {
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-[#18181B] flex items-center gap-1.5">
                       <GraduationCap className="w-4 h-4 text-[#5B0617]" />
-                      <span>Review & Adjudicate Application</span>
+                      <span>Review &amp; Adjudicate Application</span>
                     </span>
                     <span className="text-[10px] text-[#5B0617] font-bold uppercase tracking-wider">
-                      FS Coordinator Authority
+                      Vice President / FS Coordinator
                     </span>
                   </div>
 
@@ -476,12 +536,30 @@ export const AdminFSAdmissions: React.FC = () => {
                     </button>
                   </div>
 
-                  {/* Assigned Class ID (Required when Approved) */}
+                  {/* Assigned Class Selection (Required when Approved) */}
                   {reviewDecision === 'Approved' && (
-                    <div>
-                      <label className="block text-[10px] font-bold uppercase tracking-wider text-[#71717A] mb-1">
-                        Assigned Class ID (UUID) <span className="text-rose-600 font-bold">*</span>
+                    <div className="space-y-2">
+                      <label htmlFor="fs-assigned-class-id-select" className="block text-[10px] font-bold uppercase tracking-wider text-[#71717A]">
+                        Assign Active FS Class <span className="text-rose-600 font-bold">*</span>
                       </label>
+                      {activeClasses.length > 0 && (
+                        <select
+                          id="fs-assigned-class-id-select"
+                          value={assignedClassId}
+                          onChange={(e) => {
+                            setAssignedClassId(e.target.value);
+                            if (reviewError) setReviewError(null);
+                          }}
+                          className="w-full p-2.5 rounded-lg bg-white border border-[#E4E4E7] text-xs text-[#18181B] focus:outline-hidden focus:border-[#5B0617]"
+                        >
+                          <option value="">-- Select Active FS Class --</option>
+                          {activeClasses.map((cls) => (
+                            <option key={cls.id} value={cls.id}>
+                              {cls.name} ({cls.academicSession}) — {cls.id}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                       <input
                         type="text"
                         value={assignedClassId}
@@ -489,13 +567,22 @@ export const AdminFSAdmissions: React.FC = () => {
                           setAssignedClassId(e.target.value);
                           if (reviewError) setReviewError(null);
                         }}
-                        placeholder="e.g. 550e8400-e29b-41d4-a716-446655440000 or Class Code"
+                        placeholder="Active FS Class ID (UUID)"
                         className="w-full p-2 rounded-lg bg-white border border-[#E4E4E7] text-xs text-[#18181B] focus:outline-hidden focus:border-[#5B0617] font-mono"
                         id="fs-assigned-class-id-input"
+                        aria-label="Assigned Class ID"
                       />
-                      <p className="text-[10px] text-[#71717A] mt-0.5">
-                        Specify the class identifier this enrollee will be allocated to upon approval.
-                      </p>
+                      <div className="flex items-center justify-between text-[10px] text-[#71717A]">
+                        <span>Approving atomically enrolls the applicant as an Active student in the selected class.</span>
+                        <button
+                          type="button"
+                          onClick={() => navigate('/admin/fs/classes')}
+                          className="text-[#5B0617] font-bold hover:underline inline-flex items-center gap-1"
+                        >
+                          <Layers className="w-3 h-3" />
+                          <span>Manage Classes</span>
+                        </button>
+                      </div>
                     </div>
                   )}
 
@@ -508,7 +595,7 @@ export const AdminFSAdmissions: React.FC = () => {
                       rows={2}
                       value={reviewNotes}
                       onChange={(e) => setReviewNotes(e.target.value)}
-                      placeholder="Remarks, salvation interview confirmation, or batch cohort details..."
+                      placeholder="Remarks, salvation interview confirmation, or cohort details..."
                       className="w-full p-2 rounded-lg bg-white border border-[#E4E4E7] text-xs text-[#18181B] focus:outline-hidden focus:border-[#5B0617]"
                       id="fs-review-notes-input"
                     />
@@ -516,14 +603,14 @@ export const AdminFSAdmissions: React.FC = () => {
 
                   {/* Review Error & Success Messages */}
                   {reviewError && (
-                    <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-900 flex items-start gap-2" id="fs-review-error-msg">
+                    <div role="alert" className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-900 flex items-start gap-2" id="fs-review-error-msg">
                       <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                       <span>{reviewError}</span>
                     </div>
                   )}
 
                   {reviewSuccess && (
-                    <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-900 flex items-center gap-2" id="fs-review-success-msg">
+                    <div role="status" className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-900 flex items-center gap-2" id="fs-review-success-msg">
                       <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                       <span>{reviewSuccess}</span>
                     </div>
@@ -545,7 +632,7 @@ export const AdminFSAdmissions: React.FC = () => {
                     ) : (
                       <>
                         {reviewDecision === 'Approved' ? <CheckCircle2 className="w-3.5 h-3.5" /> : <XCircle className="w-3.5 h-3.5" />}
-                        <span>Confirm & Submit {reviewDecision}</span>
+                        <span>Confirm &amp; Submit {reviewDecision}</span>
                       </>
                     )}
                   </button>

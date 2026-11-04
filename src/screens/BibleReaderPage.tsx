@@ -13,7 +13,6 @@ import {
   Sparkles, 
   Bookmark, 
   BookMarked, 
-  Volume2, 
   WifiOff, 
   CheckCircle2, 
   BookOpen,
@@ -27,6 +26,7 @@ import {
 import { bibleService } from '../services/bible/bible.service';
 import { BibleBookDetail, BibleChapterDetail, BibleVerseDetail, BibleVersion } from '../types';
 import { normalizeBookId, buildBibleRoute, BIBLE_BOOKS_CATALOG } from '../config/bible.config';
+import { mockBibleBooks, mockBibleBooksWEB } from '../data/bibleData';
 import BibleVerseList from '../components/bible/BibleVerseList';
 
 interface BibleReaderPageProps {
@@ -48,15 +48,56 @@ export default function BibleReaderPage({
   const [selectedVersionId, setSelectedVersionId] = useState<string>(activeVersionId || 'KJV');
   const [translations, setTranslations] = useState<BibleVersion[]>([]);
 
-  // Reading Experience Settings
-  const [fontSize, setFontSize] = useState(18); // Default 18px optimal body scale
-  const [theme, setTheme] = useState<'white' | 'cream' | 'dark'>('cream');
+  // Reading Experience Settings with localStorage persistence
+  const [fontSize, setFontSize] = useState<number>(() => {
+    try {
+      const saved = localStorage.getItem('asf_bible_reader_font_size');
+      if (saved) {
+        const parsed = parseInt(saved, 10);
+        if (!isNaN(parsed) && parsed >= 14 && parsed <= 26) return parsed;
+      }
+    } catch {
+      // safe fallback for storage errors
+    }
+    return 18;
+  });
+
+  const [theme, setTheme] = useState<'white' | 'cream' | 'dark'>(() => {
+    try {
+      const saved = localStorage.getItem('asf_bible_reader_theme');
+      if (saved === 'white' || saved === 'cream' || saved === 'dark') {
+        return saved;
+      }
+    } catch {
+      // safe fallback for storage errors
+    }
+    return 'cream';
+  });
+
   const [showSettings, setShowSettings] = useState(false);
   const [showVersePicker, setShowVersePicker] = useState(false);
   const [isBookmarked, setIsBookmarked] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
   const [highlightedVerses, setHighlightedVerses] = useState<number[]>([]);
   const [activeVerseForAction, setActiveVerseForAction] = useState<BibleVerseDetail | null>(null);
+
+  // Sync font size changes to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem('asf_bible_reader_font_size', String(fontSize));
+    } catch {
+      // safe fallback
+    }
+  }, [fontSize]);
+
+  // Sync theme changes to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem('asf_bible_reader_theme', theme);
+    } catch {
+      // safe fallback
+    }
+  }, [theme]);
 
   // Loaded data state
   const [book, setBook] = useState<BibleBookDetail | null>(null);
@@ -141,7 +182,17 @@ export default function BibleReaderPage({
         setChapter(data);
       })
       .catch((err) => {
-        console.error('Failed to load scripture chapter:', err);
+        if (err?.statusCode === 401 || err?.code === 'NO_SESSION' || err?.code === 'UNAUTHENTICATED') {
+          const source = effectiveVersionId.toLowerCase() === 'web' ? mockBibleBooksWEB : mockBibleBooks;
+          const fallbackBook = source.find(b => b.id.toLowerCase() === canonicalBookId.toLowerCase());
+          const fallbackCh = fallbackBook?.chapters.find(c => c.number === currentChapterNum);
+          if (fallbackCh) {
+            if (!isMounted) return;
+            setChapter(fallbackCh);
+            return;
+          }
+        }
+        console.warn('Could not load scripture chapter from remote backend:', err);
         if (!isMounted) return;
         setChapter(null);
       })
@@ -263,9 +314,40 @@ export default function BibleReaderPage({
     }, 50);
   };
 
+  // Sync bookmark status for the current chapter
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem('asf_bible_bookmarks');
+      if (stored) {
+        const bookmarks: string[] = JSON.parse(stored);
+        setIsBookmarked(bookmarks.includes(`${canonicalBookId}_${currentChapterNum}`));
+      } else {
+        setIsBookmarked(false);
+      }
+    } catch {
+      setIsBookmarked(false);
+    }
+  }, [canonicalBookId, currentChapterNum]);
+
   const handleBookmarkToggle = () => {
-    setIsBookmarked(!isBookmarked);
-    setToastMessage(!isBookmarked ? 'Scripture passage bookmarked successfully.' : 'Bookmark removed.');
+    const nextState = !isBookmarked;
+    setIsBookmarked(nextState);
+    try {
+      const stored = localStorage.getItem('asf_bible_bookmarks');
+      let bookmarks: string[] = stored ? JSON.parse(stored) : [];
+      const key = `${canonicalBookId}_${currentChapterNum}`;
+      if (nextState) {
+        if (!bookmarks.includes(key)) {
+          bookmarks.push(key);
+        }
+      } else {
+        bookmarks = bookmarks.filter(b => b !== key);
+      }
+      localStorage.setItem('asf_bible_bookmarks', JSON.stringify(bookmarks));
+    } catch (e) {
+      console.warn('Could not save bookmark:', e);
+    }
+    setToastMessage(nextState ? 'Scripture passage bookmarked successfully.' : 'Bookmark removed.');
     setTimeout(() => setToastMessage(''), 3000);
   };
 
@@ -341,15 +423,20 @@ export default function BibleReaderPage({
     <div className={`flex-1 flex flex-col min-h-screen transition-colors ${getContainerBg()}`} id="bible-reader-page">
       
       {/* Dynamic Navigation Header */}
-      <div className={`sticky top-0 z-40 border-b backdrop-blur-md px-3 sm:px-4 py-2.5 flex items-center justify-between transition-colors select-none ${getHeaderClasses()}`} id="bible-reader-top-controls">
+      <div 
+        className={`sticky top-0 z-40 border-b backdrop-blur-md px-2.5 sm:px-4 py-2 flex items-center justify-between transition-colors select-none ${getHeaderClasses()}`} 
+        id="bible-reader-top-controls"
+      >
+        {/* Left: Back / Scripture Home */}
         <button
           onClick={() => navigate('/bible')}
-          className="flex items-center gap-1.5 text-xs font-semibold hover:text-[#7A1F2B] transition-colors py-1 cursor-pointer"
+          className="min-h-[44px] min-w-[44px] flex items-center gap-1.5 text-xs font-semibold hover:text-[#7A1F2B] dark:hover:text-amber-400 transition-colors px-2 py-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#7A1F2B]"
           id="reader-back-home-btn"
+          aria-label="Return to Scripture Catalog"
         >
-          <ArrowLeft className="w-4 h-4 text-[#7A1F2B]" />
-          <span className="hidden xs:inline">Scripture Home</span>
-          <span className="xs:hidden">Home</span>
+          <ArrowLeft className="w-4 h-4 text-[#7A1F2B] dark:text-amber-400 shrink-0" />
+          <span className="hidden sm:inline">Scripture Home</span>
+          <span className="sm:hidden text-[11px]">Home</span>
         </button>
 
         {/* Center Chapter Navigation & In-Header Selector */}
@@ -360,25 +447,25 @@ export default function BibleReaderPage({
             disabled={isFirstChapterOverall}
             aria-label="Previous chapter"
             title="Previous chapter"
-            className="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-[#7A1F2B] active:scale-95"
             id="reader-header-prev-btn"
           >
             <ChevronLeft className="w-4 h-4 text-[#7A1F2B] dark:text-amber-400" />
           </button>
 
           {/* Book Name & Chapter with Verse Jump Trigger */}
-          <div className="flex items-center gap-1.5">
-            <button
-              onClick={() => setShowVersePicker(!showVersePicker)}
-              className="flex items-center gap-1 text-xs sm:text-sm font-bold font-serif text-[#7A1F2B] dark:text-amber-400 hover:opacity-80 transition-opacity cursor-pointer px-1.5 py-0.5 rounded-md hover:bg-black/5 dark:hover:bg-white/5"
-              id="reader-header-verse-trigger"
-              title="Jump to a specific verse"
-            >
-              <span>{book?.name || catalogBook.name} {chapter?.number || currentChapterNum}</span>
-              {targetVerseNum && <span>:{targetVerseNum}</span>}
-              <ChevronDown className="w-3 h-3 text-[#7A1F2B] dark:text-amber-400" />
-            </button>
-          </div>
+          <button
+            onClick={() => setShowVersePicker(!showVersePicker)}
+            className="min-h-[44px] flex items-center justify-center gap-1.5 text-xs sm:text-sm font-bold font-serif text-[#7A1F2B] dark:text-amber-400 hover:opacity-80 transition-opacity cursor-pointer px-2 sm:px-3 py-1 rounded-md hover:bg-black/5 dark:hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-[#7A1F2B] max-w-[140px] sm:max-w-none active:scale-98"
+            id="reader-header-verse-trigger"
+            title="Jump to a specific verse"
+            aria-label={`Current passage ${book?.name || catalogBook.name} chapter ${chapter?.number || currentChapterNum}. Tap to choose verse`}
+            aria-expanded={showVersePicker}
+          >
+            <span className="truncate">{book?.name || catalogBook.name} {chapter?.number || currentChapterNum}</span>
+            {targetVerseNum && <span>:{targetVerseNum}</span>}
+            <ChevronDown className="w-3.5 h-3.5 text-[#7A1F2B] dark:text-amber-400 shrink-0" />
+          </button>
 
           {/* Top Header Next Chapter Arrow */}
           <button
@@ -386,18 +473,18 @@ export default function BibleReaderPage({
             disabled={isLastChapterOverall}
             aria-label="Next chapter"
             title="Next chapter"
-            className="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-[#7A1F2B] active:scale-95"
             id="reader-header-next-btn"
           >
             <ChevronRight className="w-4 h-4 text-[#7A1F2B] dark:text-amber-400" />
           </button>
 
-          {/* In-Header Translation Switcher Pill */}
-          <div className="relative inline-block ml-1">
+          {/* In-Header Translation Switcher Pill (Desktop only, consolidated into Aa on mobile) */}
+          <div className="relative hidden md:inline-block ml-1">
             <select
               value={effectiveVersionId.toLowerCase()}
               onChange={(e) => handleVersionSelect(e.target.value)}
-              className="appearance-none bg-white/90 dark:bg-[#2D2A26] border border-[#E4E4E7] dark:border-zinc-700 text-[#7A1F2B] dark:text-amber-400 text-[11px] font-bold py-1 pl-2.5 pr-6 rounded-full cursor-pointer hover:border-[#7A1F2B] focus:outline-none focus:ring-1 focus:ring-[#7A1F2B] transition-all shadow-2xs"
+              className="appearance-none bg-white/90 dark:bg-[#2D2A26] border border-[#E4E4E7] dark:border-zinc-700 text-[#7A1F2B] dark:text-amber-400 text-[11px] font-bold h-[44px] min-h-[44px] py-1 pl-2.5 pr-6 rounded-full cursor-pointer hover:border-[#7A1F2B] focus:outline-none focus:ring-1 focus:ring-[#7A1F2B] transition-all shadow-2xs"
               aria-label="Select Bible Translation"
               id="reader-header-version-select"
             >
@@ -422,24 +509,13 @@ export default function BibleReaderPage({
 
         {/* Header Tools */}
         <div className="flex items-center gap-1 sm:gap-1.5">
-          {/* Audio Tool */}
-          <button
-            onClick={() => {
-              setToastMessage('Audio text-to-speech rendering is designated for future updates.');
-              setTimeout(() => setToastMessage(''), 3000);
-            }}
-            className="p-2 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-            aria-label="Listen to scripture"
-          >
-            <Volume2 className="w-4 h-4 text-[#52525B] dark:text-zinc-400" />
-          </button>
-
           {/* Bookmarks */}
           <button
             onClick={handleBookmarkToggle}
-            className="p-2 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#7A1F2B]"
             id="reader-bookmark-btn"
-            aria-label="Bookmark chapter"
+            aria-label={isBookmarked ? "Remove bookmark" : "Bookmark chapter"}
+            title={isBookmarked ? "Remove bookmark" : "Bookmark chapter"}
           >
             {isBookmarked ? (
               <BookMarked className="w-4 h-4 text-[#7A1F2B] dark:text-amber-400" />
@@ -451,8 +527,11 @@ export default function BibleReaderPage({
           {/* Aa Reading Settings Button */}
           <button
             onClick={() => setShowSettings(!showSettings)}
-            className="px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 border border-[#E4E4E7] dark:border-zinc-700 text-xs font-bold bg-white dark:bg-[#2D2A26] hover:bg-[#FAF8F5] dark:hover:bg-zinc-800 transition-colors shadow-2xs cursor-pointer"
+            className="min-h-[44px] min-w-[44px] px-2.5 sm:px-3 py-2 rounded-lg flex items-center justify-center gap-1.5 border border-[#E4E4E7] dark:border-zinc-700 text-xs font-bold bg-white dark:bg-[#2D2A26] hover:bg-[#FAF8F5] dark:hover:bg-zinc-800 transition-colors shadow-2xs cursor-pointer focus-visible:outline-2 focus-visible:outline-[#7A1F2B]"
             id="reader-aa-trigger-btn"
+            aria-label="Reading options and translation"
+            title="Reading settings (Text size, theme, translation)"
+            aria-expanded={showSettings}
           >
             <Type className="w-4 h-4 text-[#7A1F2B] dark:text-amber-400" />
             <span className="text-[#18181B] dark:text-zinc-200">Aa</span>
@@ -515,9 +594,23 @@ export default function BibleReaderPage({
       {showSettings && (
         <div className="max-w-md mx-auto w-[92%] mt-3 p-4 rounded-xl border border-[#E4E4E7] dark:border-zinc-700 bg-white dark:bg-[#2D2A26] shadow-lg space-y-4 text-[#18181B] dark:text-white z-40 transition-all" id="reader-aa-settings-panel">
           
+          {/* Settings Modal Header */}
+          <div className="flex items-center justify-between pb-2 border-b border-[#E4E4E7] dark:border-zinc-700">
+            <span className="text-xs font-bold text-[#7A1F2B] dark:text-amber-400 uppercase tracking-wider">
+              Reading Options
+            </span>
+            <button
+              onClick={() => setShowSettings(false)}
+              className="p-1 rounded-md hover:bg-black/5 dark:hover:bg-white/5 text-[#52525B] dark:text-zinc-400 cursor-pointer"
+              aria-label="Close reading options"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
           {/* Translation Selection Row in Settings */}
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#52525B] dark:text-zinc-400 flex items-center gap-1.5">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#52525B] dark:text-zinc-400 flex items-center gap-1.5 shrink-0">
               <Globe2 className="w-3.5 h-3.5 text-[#7A1F2B] dark:text-amber-400" />
               <span>Translation</span>
             </span>
@@ -525,6 +618,7 @@ export default function BibleReaderPage({
               value={effectiveVersionId.toLowerCase()}
               onChange={(e) => handleVersionSelect(e.target.value)}
               className="bg-[#FAF8F5] dark:bg-zinc-800 border border-[#E4E4E7] dark:border-zinc-700 text-xs font-bold py-1.5 px-3 rounded-lg text-[#7A1F2B] dark:text-amber-400 outline-none hover:border-[#7A1F2B] cursor-pointer"
+              aria-label="Select translation in settings"
               id="reader-settings-version-dropdown"
             >
               {translations.length > 0 ? (

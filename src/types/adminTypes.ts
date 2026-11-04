@@ -225,6 +225,77 @@ export function isAuthorizedAdminRole(role: string | null | undefined): role is 
 }
 
 /**
+ * Determines whether an authenticated user session has the `technical_head` capability.
+ * Technical Administrator access is a separate capability based on `technical_head` and is not one of the
+ * three normal executive dashboards (President, Vice President, Publicity Coordinator).
+ */
+export function hasTechnicalHeadCapability(user: any): boolean {
+  if (!user || typeof user !== 'object') return false;
+
+  if (Array.isArray(user.capabilities)) {
+    return user.capabilities.some((cap: unknown) => {
+      const capId = typeof cap === 'string'
+        ? cap.trim().toLowerCase()
+        : cap && typeof cap === 'object'
+        ? String((cap as any).id || (cap as any).name || '').trim().toLowerCase()
+        : '';
+      return capId === 'technical_head' || capId === 'technical_admin';
+    });
+  }
+
+  return false;
+}
+
+/**
+ * Determines whether an authenticated user session has authoritative Fellowship School (FS)
+ * administrative access according to the backend contract:
+ * - Only holding the Vice President office (`dashboards: ["vice-president"]` or executiveOffice `Vice President`) grants FS administrative access.
+ * - Technical Administrator (`technical_head`), President, and Publicity Coordinator do NOT have FS administrative access.
+ * - Display names or legacy generic role labels alone are not authoritative when `/api/auth/me` fields are present.
+ */
+export function hasFSAdminAccess(user: any): boolean {
+  if (!user || typeof user !== 'object') return false;
+
+  const hasAuthoritativeContract =
+    Array.isArray(user.dashboards) ||
+    Array.isArray(user.capabilities) ||
+    Array.isArray(user.executiveOffices);
+
+  if (hasAuthoritativeContract) {
+    const hasVPDashboard = Array.isArray(user.dashboards) && user.dashboards.some((entry: unknown) => {
+      const id = typeof entry === 'string'
+        ? entry.trim().toLowerCase()
+        : entry && typeof entry === 'object'
+        ? String((entry as any).id || (entry as any).dashboard || (entry as any).name || '').trim().toLowerCase()
+        : '';
+      return id === 'vice-president';
+    });
+
+    const hasVPOffice = Array.isArray(user.executiveOffices) && user.executiveOffices.some((office: unknown) => {
+      const nameOrId = typeof office === 'string'
+        ? office.trim().toLowerCase()
+        : office && typeof office === 'object'
+        ? String((office as any).name || (office as any).id || '').trim().toLowerCase()
+        : '';
+      return nameOrId === 'vice president' || nameOrId === 'vice-president';
+    });
+
+    return hasVPDashboard || hasVPOffice;
+  }
+
+  // Fallback for isolated legacy test sessions without authoritative contract arrays
+  const legacyRoles: string[] = Array.isArray(user.roles)
+    ? user.roles
+    : typeof user.role === 'string'
+    ? [user.role]
+    : [];
+  return legacyRoles.some((r) => {
+    const norm = normalizeAdminRole(r);
+    return norm === 'VP / FS Coordinator';
+  });
+}
+
+/**
  * Resolves the authenticated user's authorized Admin Dashboard roles.
  *
  * When the authoritative `/api/auth/me` `dashboards` array is present on `user`:
@@ -272,6 +343,23 @@ export function resolveUserAdminRoles(user: any): AdminRole[] {
   }
 
   return resolved;
+}
+
+/**
+ * Resolves all administrative portal roles available to an authenticated user session.
+ * Includes the 3 normal executive dashboards from `resolveUserAdminRoles(user)` plus
+ * `'Technical Administrator'` when `hasTechnicalHeadCapability(user)` is true.
+ *
+ * This allows users with `capabilities: ["technical_head"]` (even with `dashboards: []`)
+ * to enter `/admin` as `'Technical Administrator'` while keeping `technical_head`
+ * separate from normal executive dashboard resolution.
+ */
+export function resolveAdminPortalRoles(user: any): AdminRole[] {
+  const roles = [...resolveUserAdminRoles(user)];
+  if (hasTechnicalHeadCapability(user) && !roles.includes('Technical Administrator')) {
+    roles.push('Technical Administrator');
+  }
+  return roles;
 }
 
 export type ContentStatus = 
