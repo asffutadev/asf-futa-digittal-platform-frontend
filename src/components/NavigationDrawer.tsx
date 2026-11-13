@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { 
   Home, 
@@ -46,6 +46,23 @@ interface NavSection {
   items: NavItem[];
 }
 
+export function isDrawerRouteActive(currentPath: string, navPath: string): boolean {
+  if (navPath === '/home') {
+    return currentPath === '/home';
+  }
+  if (navPath === '/bible') {
+    // Prefix protection: never match /bible-study
+    if (currentPath === '/bible-study' || currentPath.startsWith('/bible-study/')) {
+      return false;
+    }
+    return currentPath === '/bible' || currentPath.startsWith('/bible/');
+  }
+  if (navPath === '/bible-study') {
+    return currentPath === '/bible-study' || currentPath.startsWith('/bible-study/');
+  }
+  return currentPath === navPath || currentPath.startsWith(`${navPath}/`);
+}
+
 export default function NavigationDrawer({ 
   isOpen, 
   onClose, 
@@ -56,6 +73,74 @@ export default function NavigationDrawer({
   const location = useLocation();
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
+  const panelRef = useRef<HTMLDivElement>(null);
+  const previousActiveElementRef = useRef<HTMLElement | null>(null);
+
+  // Manage keyboard focus trap, escape dismissal, and restore focus on close
+  useEffect(() => {
+    if (!isOpen) return;
+
+    previousActiveElementRef.current = document.activeElement as HTMLElement | null;
+
+    const focusableSelector = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+
+      if (e.key === 'Tab' && panelRef.current) {
+        const focusable = Array.from(
+          panelRef.current.querySelectorAll<HTMLElement>(focusableSelector)
+        ).filter((el) => !el.hasAttribute('disabled') && el.getAttribute('aria-hidden') !== 'true');
+
+        if (focusable.length === 0) {
+          e.preventDefault();
+          return;
+        }
+
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+
+        if (e.shiftKey) {
+          if (document.activeElement === first || !panelRef.current.contains(document.activeElement)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else {
+          if (document.activeElement === last || !panelRef.current.contains(document.activeElement)) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+
+    const timer = setTimeout(() => {
+      if (panelRef.current) {
+        const firstFocusable = panelRef.current.querySelector<HTMLElement>(
+          'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
+        );
+        if (firstFocusable) {
+          firstFocusable.focus();
+        } else {
+          panelRef.current.focus();
+        }
+      }
+    }, 0);
+
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('keydown', handleKeyDown);
+      if (previousActiveElementRef.current && typeof previousActiveElementRef.current.focus === 'function') {
+        previousActiveElementRef.current.focus();
+      }
+    };
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -80,41 +165,41 @@ export default function NavigationDrawer({
   };
 
   // Structured and logically grouped navigation sections
-  const navSections: NavSection[] = [
-    {
-      title: 'Main & Fellowship',
-      items: [
-        { label: 'Home', icon: Home, path: '/home' },
-        { label: 'Announcements', icon: Megaphone, path: '/announcements' },
-        { label: 'Events & Calendar', icon: Calendar, path: '/events' },
-      ]
-    },
-    {
-      title: 'Word & Worship',
-      items: [
-        { label: 'Holy Bible', icon: Book, path: '/bible' },
-        { label: 'Bible Study', icon: BookOpen, path: '/bible-study' },
-        { label: 'Hymn Book (SOP)', icon: Music, path: '/hymns' },
-        { label: 'Foundational School', icon: GraduationCap, path: '/fs' },
-      ]
-    },
-    {
-      title: 'Personal',
-      items: [
-        { label: 'My Profile', icon: User, path: '/profile' },
-        { label: 'My Bookmarks', icon: Bookmark, path: '/bookmarks' },
-        { label: 'Notifications', icon: Bell, path: '/notifications' },
-      ]
-    },
-    {
-      title: 'Preferences & Support',
-      items: [
-        { label: 'Settings', icon: Settings, path: '/settings' },
-        { label: 'Help & Support', icon: HelpCircle, path: '/help' },
-        { label: 'About ASF', icon: Info, path: '/about' },
-      ]
-    }
-  ];
+const navSections: NavSection[] = [
+  {
+    title: 'Main & Fellowship',
+    items: [
+      { label: 'Home', icon: Home, path: '/home' },
+      { label: 'Announcements', icon: Megaphone, path: '/announcements' },
+      { label: 'Events', icon: Calendar, path: '/events' },
+    ]
+  },
+  {
+    title: 'Word & Worship',
+    items: [
+      { label: 'Holy Bible', icon: Book, path: '/bible' },
+      { label: 'Bible Study', icon: BookOpen, path: '/bible-study' },
+      { label: 'Hymns', icon: Music, path: '/hymns' },
+      { label: 'Foundational School', icon: GraduationCap, path: '/fs' },
+    ]
+  },
+  {
+    title: 'Personal',
+    items: [
+      { label: 'My Profile', icon: User, path: '/profile' },
+      { label: 'My Bookmarks', icon: Bookmark, path: '/bookmarks' },
+      { label: 'Notifications', icon: Bell, path: '/notifications' },
+    ]
+  },
+  {
+    title: 'Preferences & Support',
+    items: [
+      { label: 'Settings', icon: Settings, path: '/settings' },
+      { label: 'Help & Support', icon: HelpCircle, path: '/help' },
+      { label: 'About ASF', icon: Info, path: '/about' },
+    ]
+  }
+];
 
   return (
     <div className="fixed inset-0 z-50 flex" id="drawer-overlay">
@@ -127,7 +212,12 @@ export default function NavigationDrawer({
 
       {/* Modern Drawer content panel */}
       <div 
-        className="relative flex w-full max-w-[320px] sm:max-w-[340px] flex-col bg-[var(--color-surface)] h-full shadow-2xl animate-[drawerSlideIn_0.25s_cubic-bezier(0.16,1,0.3,1)] select-none border-r border-[var(--color-border)]"
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Member navigation drawer"
+        tabIndex={-1}
+        className="relative flex w-full max-w-[320px] sm:max-w-[340px] flex-col bg-[var(--color-surface)] h-full shadow-2xl animate-[drawerSlideIn_0.25s_cubic-bezier(0.16,1,0.3,1)] select-none border-r border-[var(--color-border)] outline-none"
         id="drawer-panel"
       >
         {/* Maroon Modern Header with User Profile Summary */}
@@ -139,26 +229,36 @@ export default function NavigationDrawer({
           <div className="absolute top-0 right-0 w-36 h-36 bg-white/5 rounded-full blur-2xl -mr-10 -mt-10 pointer-events-none" />
           <div className="absolute bottom-0 left-0 w-24 h-24 bg-black/10 rounded-full blur-xl -ml-6 -mb-6 pointer-events-none" />
 
-          {/* Close button */}
+          {/* Close button with minimum 44x44px target */}
           <button
             onClick={onClose}
-            className="absolute right-3.5 top-3.5 w-9 h-9 flex items-center justify-center rounded-xl bg-black/15 hover:bg-white/20 active:scale-95 text-white/90 hover:text-white transition-all z-10 cursor-pointer border border-white/10"
-            aria-label="Close drawer"
+            className="absolute right-3 top-3 w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-black/15 hover:bg-white/20 active:scale-95 text-white/90 hover:text-white transition-all z-10 cursor-pointer border border-white/10 focus-visible:outline-2 focus-visible:outline-white"
+            aria-label="Close navigation drawer"
+            id="drawer-close-btn"
           >
-            <X className="w-4.5 h-4.5" />
+            <X className="w-5 h-5" />
           </button>
 
           {/* User Profile Card within Header */}
           <div 
             onClick={() => handleNavClick('/profile')}
-            className="flex items-center gap-3.5 group cursor-pointer relative z-10 bg-white/10 hover:bg-white/15 p-2.5 rounded-2xl border border-white/15 transition-all active:scale-[0.99]"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                handleNavClick('/profile');
+              }
+            }}
+            role="button"
+            tabIndex={0}
+            aria-label="View member profile"
+            className="flex items-center gap-3.5 group cursor-pointer relative z-10 bg-white/10 hover:bg-white/15 p-2.5 rounded-2xl border border-white/15 transition-all active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-white min-h-[44px]"
           >
             <div className="w-12 h-12 rounded-xl bg-[#5B0617] flex items-center justify-center border border-white/20 text-white shrink-0 group-hover:scale-105 transition-transform shadow-xs">
               <User className="w-6 h-6 text-white" />
             </div>
 
             <div className="min-w-0 flex-1">
-              <h3 className="font-bold text-sm leading-snug truncate text-white group-hover:text-white">
+              <h3 className="font-bold text-sm leading-snug truncate text-white group-hover:text-white" id="drawer-user-heading">
                 {currentUser ? currentUser.name : 'Fellowship Member'}
               </h3>
               <div className="flex items-center gap-1.5 mt-0.5">
@@ -183,12 +283,13 @@ export default function NavigationDrawer({
               <div className="space-y-1">
                 {section.items.map((item) => {
                   const Icon = item.icon;
-                  const isActive = location.pathname === item.path;
+                  const isActive = isDrawerRouteActive(location.pathname, item.path);
                   return (
                     <button
                       key={item.label}
                       onClick={() => handleNavClick(item.path)}
-                      className={`w-full min-h-[44px] flex items-center justify-between px-3 py-2.5 rounded-xl text-sm transition-all active:scale-[0.98] cursor-pointer group ${
+                      aria-current={isActive ? 'page' : undefined}
+                      className={`w-full min-h-[44px] flex items-center justify-between px-3 py-2.5 rounded-xl text-sm transition-all active:scale-[0.98] cursor-pointer group focus-visible:outline-2 focus-visible:outline-[var(--color-primary)] ${
                         isActive 
                           ? 'bg-[var(--color-primary-tint)] text-[var(--color-primary)] font-bold shadow-2xs' 
                           : 'text-[var(--color-text-primary)] hover:bg-[var(--color-background)] font-medium'
@@ -223,7 +324,7 @@ export default function NavigationDrawer({
               </p>
                 <button
                   onClick={handleAdminClick}
-                  className="w-full flex items-center justify-between gap-3 bg-[#7A1F2B] hover:bg-[#5B0617] text-white rounded-xl px-3.5 py-2.5 transition-all group shadow-2xs text-left cursor-pointer"
+                  className="w-full min-h-[44px] flex items-center justify-between gap-3 bg-[#7A1F2B] hover:bg-[#5B0617] text-white rounded-xl px-3.5 py-2.5 transition-all group shadow-2xs text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--color-primary)]"
                   id="drawer-admin-shortcut-btn"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -259,14 +360,14 @@ export default function NavigationDrawer({
               <div className="flex gap-2">
                 <button
                   onClick={confirmLogout}
-                  className="flex-1 py-2 bg-[var(--color-error)] hover:bg-red-700 active:scale-95 text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer"
+                  className="flex-1 min-h-[44px] px-3 py-2.5 bg-[var(--color-error)] hover:bg-red-700 active:scale-95 text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer flex items-center justify-center focus-visible:outline-2 focus-visible:outline-[var(--color-error)]"
                   id="drawer-logout-confirm"
                 >
                   Yes, Sign Out
                 </button>
                 <button
                   onClick={() => setShowLogoutConfirm(false)}
-                  className="flex-1 py-2 bg-white border border-[var(--color-border)] text-[var(--color-text-secondary)] hover:bg-black/5 text-xs font-medium rounded-xl transition-colors cursor-pointer"
+                  className="flex-1 min-h-[44px] px-3 py-2.5 bg-white border border-[var(--color-border)] text-[var(--color-text-secondary)] hover:bg-black/5 text-xs font-medium rounded-xl transition-colors cursor-pointer flex items-center justify-center focus-visible:outline-2 focus-visible:outline-[var(--color-primary)]"
                   id="drawer-logout-cancel"
                 >
                   Cancel
@@ -276,7 +377,7 @@ export default function NavigationDrawer({
           ) : (
             <button
               onClick={() => setShowLogoutConfirm(true)}
-              className="w-full min-h-[44px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-red-700 hover:bg-red-50 hover:text-red-800 transition-colors border border-transparent hover:border-red-100 cursor-pointer"
+              className="w-full min-h-[44px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-red-700 hover:bg-red-50 hover:text-red-800 transition-colors border border-transparent hover:border-red-100 cursor-pointer focus-visible:outline-2 focus-visible:outline-red-700"
               id="drawer-logout-trigger"
             >
               <LogOut className="w-4.5 h-4.5" />
@@ -288,7 +389,7 @@ export default function NavigationDrawer({
             <Link 
               to="/" 
               onClick={onClose}
-              className="text-[10px] text-[var(--color-text-secondary)] hover:text-[var(--color-primary)] transition-colors font-semibold tracking-wider uppercase inline-block"
+              className="min-h-[44px] px-3 py-2 text-[10px] text-[var(--color-text-secondary)] hover:text-[var(--color-primary)] transition-colors font-semibold tracking-wider uppercase inline-flex items-center justify-center"
             >
               Powered by ASF FUTA
             </Link>

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { useRef, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { AdminRole, PermissionKey } from '../../types/adminTypes';
 import { 
@@ -31,7 +31,8 @@ import {
   Layers,
   BookMarked,
   Clock,
-  Globe
+  Globe,
+  X
 } from 'lucide-react';
 
 interface AdminSidebarProps {
@@ -252,6 +253,16 @@ export const ADMIN_NAV_ITEMS: NavItem[] = [
   }
 ];
 
+/**
+ * Helper to determine if an admin route is active, including subroutes and special aliases.
+ */
+export function isAdminRouteActive(currentPath: string, itemPath: string, itemId?: string): boolean {
+  if (itemId === 'president-programs' && (currentPath === '/admin/events' || currentPath.startsWith('/admin/events/'))) {
+    return true;
+  }
+  return currentPath === itemPath || currentPath.startsWith(`${itemPath}/`);
+}
+
 export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   activeRole,
   isMobileOpen,
@@ -260,11 +271,79 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 }) => {
   const navigate = useNavigate();
   const location = useLocation();
+  const mobilePanelRef = useRef<HTMLDivElement>(null);
+  const previousActiveElementRef = useRef<HTMLElement | null>(null);
 
   const handleNavigate = (path: string) => {
     navigate(path);
     onCloseMobile();
   };
+
+  // Manage keyboard focus trap, escape dismissal, and restore focus on close for mobile drawer
+  useEffect(() => {
+    if (!isMobileOpen) return;
+
+    previousActiveElementRef.current = document.activeElement as HTMLElement | null;
+
+    const focusableSelector = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onCloseMobile();
+        return;
+      }
+
+      if (e.key === 'Tab' && mobilePanelRef.current) {
+        const focusable = Array.from(
+          mobilePanelRef.current.querySelectorAll<HTMLElement>(focusableSelector)
+        ).filter((el) => !el.hasAttribute('disabled') && el.getAttribute('aria-hidden') !== 'true');
+
+        if (focusable.length === 0) {
+          e.preventDefault();
+          return;
+        }
+
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+
+        if (e.shiftKey) {
+          if (document.activeElement === first || !mobilePanelRef.current.contains(document.activeElement)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else {
+          if (document.activeElement === last || !mobilePanelRef.current.contains(document.activeElement)) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+
+    const timer = setTimeout(() => {
+      if (mobilePanelRef.current) {
+        const firstFocusable = mobilePanelRef.current.querySelector<HTMLElement>(
+          'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
+        );
+        if (firstFocusable) {
+          firstFocusable.focus();
+        } else {
+          mobilePanelRef.current.focus();
+        }
+      }
+    }, 0);
+
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('keydown', handleKeyDown);
+      if (previousActiveElementRef.current && typeof previousActiveElementRef.current.focus === 'function') {
+        previousActiveElementRef.current.focus();
+      }
+    };
+  }, [isMobileOpen, onCloseMobile]);
 
   const isPresident = activeRole === 'President / Executive';
   const navItemsPool = isPresident ? PRESIDENT_NAV_ITEMS : ADMIN_NAV_ITEMS;
@@ -280,11 +359,22 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       
       {/* Role Context Header inside Sidebar */}
       <div className="p-4 border-b border-[#E4E4E7] bg-[#FAF8F5]">
-        <div className="flex items-center gap-2 mb-1">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping shrink-0" />
-          <span className="text-[11px] font-extrabold uppercase tracking-widest text-[#5B0617]">
-            {isPresident ? 'PRESIDENTIAL WORKSPACE' : 'EXECUTIVE CONTEXT'}
-          </span>
+        <div className="flex items-center justify-between mb-1">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping shrink-0" />
+            <span className="text-[11px] font-extrabold uppercase tracking-widest text-[#5B0617]">
+              {isPresident ? 'PRESIDENTIAL WORKSPACE' : 'EXECUTIVE CONTEXT'}
+            </span>
+          </div>
+          {/* Close button for mobile drawer */}
+          <button
+            onClick={onCloseMobile}
+            className="lg:hidden min-w-[44px] min-h-[44px] -mr-2 -mt-2 p-2.5 flex items-center justify-center rounded-lg text-[#52525B] hover:text-[#18181B] hover:bg-[#E4E4E7]/60 active:scale-95 transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-[#5B0617]"
+            aria-label="Close admin navigation drawer"
+            id="admin-sidebar-close-btn"
+          >
+            <X className="w-5 h-5" />
+          </button>
         </div>
         <p className="text-xs font-bold text-[#18181B] truncate">
           {activeRole}
@@ -295,7 +385,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       </div>
 
       {/* Main Navigation Links */}
-      <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
+      <nav className="flex-1 p-3 space-y-1 overflow-y-auto" aria-label="Admin Navigation Links">
         <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[#52525B]">
           {isPresident ? 'PRESIDENTIAL DESKS' : 'PERMITTED MODULES'}
         </div>
@@ -307,13 +397,15 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         ) : (
           visibleNavItems.map((item) => {
             const Icon = item.icon;
-            const isActive = location.pathname.startsWith(item.path) || (item.id === 'president-programs' && location.pathname.startsWith('/admin/events'));
+            const isActive = isAdminRouteActive(location.pathname, item.path, item.id);
 
             return (
               <button
                 key={item.id}
+                id={`admin-nav-${item.id}`}
                 onClick={() => handleNavigate(item.path)}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl font-medium text-xs sm:text-sm transition-all text-left ${
+                aria-current={isActive ? 'page' : undefined}
+                className={`w-full min-h-[44px] flex items-center justify-between px-3 py-2.5 rounded-xl font-medium text-xs sm:text-sm transition-all text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-[#5B0617] ${
                   isActive
                     ? 'bg-[#5B0617] text-white shadow-sm font-semibold'
                     : 'text-[#18181B] hover:bg-[#FAF8F5] hover:text-[#5B0617]'
@@ -333,7 +425,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       <div className="p-3 border-t border-[#E4E4E7] bg-[#FAF8F5] space-y-2">
         <button
           onClick={() => handleNavigate('/home')}
-          className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium text-[#5B0617] hover:bg-[#5B0617]/10 transition-colors"
+          className="w-full min-h-[44px] flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium text-[#5B0617] hover:bg-[#5B0617]/10 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#5B0617]"
+          id="admin-sidebar-member-app-btn"
         >
           <span className="flex items-center gap-2">
             <ExternalLink className="w-3.5 h-3.5" />
@@ -349,18 +442,31 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   return (
     <>
       {/* Desktop Persistent Sidebar */}
-      <aside className="hidden lg:block w-64 shrink-0 h-[calc(100vh-4rem)] sticky top-16">
+      <aside className="hidden lg:block w-64 shrink-0 h-[calc(100vh-4rem)] sticky top-16" aria-label="Administrative navigation">
         {navContent}
       </aside>
 
       {/* Mobile Backdrop & Slide-over Drawer */}
       {isMobileOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 flex">
+        <div 
+          className="lg:hidden fixed inset-0 z-50 flex"
+          id="admin-mobile-drawer-overlay"
+        >
           <div 
             className="fixed inset-0 bg-black/40 backdrop-blur-xs transition-opacity" 
-            onClick={onCloseMobile} 
+            onClick={onCloseMobile}
+            id="admin-mobile-backdrop"
+            aria-hidden="true"
           />
-          <div className="relative w-72 max-w-[80vw] bg-white h-full shadow-2xl flex flex-col z-10 animate-in slide-in-from-left duration-200">
+          <div 
+            ref={mobilePanelRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Administrative navigation drawer"
+            tabIndex={-1}
+            id="admin-mobile-drawer-panel"
+            className="relative w-72 max-w-[80vw] bg-white h-full shadow-2xl flex flex-col z-10 animate-in slide-in-from-left duration-200 outline-none"
+          >
             {navContent}
           </div>
         </div>

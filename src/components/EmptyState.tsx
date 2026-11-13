@@ -4,10 +4,18 @@
  */
 
 import React from 'react';
-import * as Icons from 'lucide-react';
+import { Search, Music, BellRing, LucideIcon } from 'lucide-react';
 
-interface EmptyStateProps {
-  iconName: keyof typeof Icons;
+export type EmptyStateIconName = 'Search' | 'Music' | 'BellRing' | (string & {});
+
+const ICON_MAP: Record<string, LucideIcon> = {
+  Search,
+  Music,
+  BellRing
+};
+
+export interface EmptyStateProps {
+  iconName: EmptyStateIconName;
   title: string;
   description: string;
   actionText?: string;
@@ -21,12 +29,12 @@ export default function EmptyState({
   actionText, 
   onAction 
 }: EmptyStateProps) {
-  const IconComponent = Icons[iconName] as React.ComponentType<{ className?: string }>;
+  const IconComponent = ICON_MAP[iconName];
 
   return (
     <div 
       className="flex flex-col items-center justify-center text-center p-8 max-w-sm mx-auto my-12"
-      id={`empty-state-${iconName.toString().toLowerCase()}`}
+      id={`empty-state-${(iconName || 'default').toString().toLowerCase()}`}
     >
       <div className="bg-[var(--color-primary-tint)] p-4 rounded-full mb-4 text-[var(--color-primary)]">
         {IconComponent && <IconComponent className="w-10 h-10" />}

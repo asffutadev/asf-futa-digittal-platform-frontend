@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { AdminRole } from '../../types/adminTypes';
 import { APP_CONFIG } from '../../config/app.config';
@@ -56,6 +56,18 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
   const navigate = useNavigate();
   const [isRoleMenuOpen, setIsRoleMenuOpen] = useState(false);
 
+  // Close role menu on Escape
+  useEffect(() => {
+    if (!isRoleMenuOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsRoleMenuOpen(false);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isRoleMenuOpen]);
+
   const selectableRoles = APP_CONFIG.features.enableDevSimulations
     ? ALL_ADMIN_ROLES
     : (availableRoles && availableRoles.length > 0 ? availableRoles : [activeRole]);
@@ -69,15 +81,27 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
         <div className="flex items-center gap-2 sm:gap-4">
           <button
             onClick={onToggleMobileNav}
-            className="lg:hidden p-2 rounded-lg text-[#52525B] hover:text-[#18181B] hover:bg-[#FDFBF9] border border-transparent hover:border-[#E4E4E7] transition-all"
-            aria-label="Toggle Navigation Drawer"
+            className="lg:hidden min-w-[44px] min-h-[44px] p-2.5 rounded-lg text-[#52525B] hover:text-[#18181B] hover:bg-[#FDFBF9] border border-transparent hover:border-[#E4E4E7] transition-all flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-[#5B0617]"
+            aria-label={isMobileNavOpen ? 'Close Navigation Drawer' : 'Open Navigation Drawer'}
+            aria-expanded={isMobileNavOpen}
+            id="admin-mobile-nav-trigger"
           >
             {isMobileNavOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
 
           <div 
             onClick={() => navigate('/admin/dashboard')}
-            className="flex items-center gap-2.5 cursor-pointer group"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                navigate('/admin/dashboard');
+              }
+            }}
+            role="button"
+            tabIndex={0}
+            aria-label="ASF Admin Portal Dashboard"
+            className="flex items-center gap-2.5 cursor-pointer group min-h-[44px] py-1 px-1 rounded-lg focus-visible:outline-2 focus-visible:outline-[#5B0617]"
+            id="admin-header-brand-trigger"
           >
             <Logo size="sm" theme="maroon" />
             <div className="flex flex-col">
@@ -103,10 +127,14 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
           <div className="relative">
             <button
               onClick={() => canSwitchRole && setIsRoleMenuOpen(!isRoleMenuOpen)}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#FAF8F5] border border-[#E4E4E7] text-xs font-medium text-[#18181B] transition-all ${
+              className={`min-h-[44px] min-w-[44px] flex items-center gap-2 px-3 py-2 rounded-lg bg-[#FAF8F5] border border-[#E4E4E7] text-xs font-medium text-[#18181B] transition-all focus-visible:outline-2 focus-visible:outline-[#5B0617] ${
                 canSwitchRole ? 'hover:bg-[#F3EFEA] cursor-pointer' : 'cursor-default'
               }`}
               title={canSwitchRole ? 'Switch active administrative role' : 'Active administrative role'}
+              aria-haspopup={canSwitchRole ? 'menu' : undefined}
+              aria-expanded={canSwitchRole ? isRoleMenuOpen : undefined}
+              aria-label={`Active role: ${activeRole}${canSwitchRole ? '. Press to switch role' : ''}`}
+              id="admin-role-selector-trigger"
             >
               <Shield className="w-3.5 h-3.5 text-[#5B0617] shrink-0" />
               <div className="text-left hidden md:block">
@@ -130,7 +158,11 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
                   className="fixed inset-0 z-40" 
                   onClick={() => setIsRoleMenuOpen(false)} 
                 />
-                <div className="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-lg border border-[#E4E4E7] p-1.5 z-50 text-xs">
+                <div 
+                  role="menu"
+                  aria-label="Administrative roles"
+                  className="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-lg border border-[#E4E4E7] p-1.5 z-50 text-xs"
+                >
                   <div className="px-3 py-2 border-b border-[#E4E4E7] mb-1">
                     <p className="font-semibold text-[#18181B]">Switch Admin Role</p>
                     <p className="text-[11px] text-[#52525B]">
@@ -141,14 +173,17 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
                     {selectableRoles.map((role) => {
                       const isPres = role === 'President / Executive';
                       const isFS = role === 'VP / FS Coordinator';
+                      const roleOptionId = `admin-role-option-${role.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase()}`;
                       return (
                         <button
                           key={role}
+                          role="menuitem"
+                          id={roleOptionId}
                           onClick={() => {
                             onRoleChange(role);
                             setIsRoleMenuOpen(false);
                           }}
-                          className={`w-full text-left px-3 py-2 rounded-lg flex items-center justify-between transition-colors ${
+                          className={`w-full min-h-[44px] text-left px-3 py-2.5 rounded-lg flex items-center justify-between transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#5B0617] ${
                             activeRole === role 
                               ? 'bg-[#7A1F2B]/10 text-[#7A1F2B] font-semibold' 
                               : 'text-[#18181B] hover:bg-[#FAF8F5]'
@@ -192,8 +227,9 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
           {/* Return to Member App Action */}
           <button
             onClick={() => navigate('/home')}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#5B0617] hover:bg-[#7A1F2B] text-white text-xs sm:text-sm font-medium transition-colors shadow-sm"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg bg-[#5B0617] hover:bg-[#7A1F2B] text-white text-xs sm:text-sm font-medium transition-colors shadow-sm cursor-pointer focus-visible:outline-2 focus-visible:outline-[#5B0617]"
             id="back-to-member-app-btn"
+            aria-label="Return to Member App"
           >
             <ArrowLeft className="w-4 h-4" />
             <span className="hidden sm:inline">Member App</span>

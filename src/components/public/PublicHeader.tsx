@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import Logo from '../Logo';
@@ -6,6 +6,25 @@ import Logo from '../Logo';
 export default function PublicHeader() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<string>('');
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
+
+  // Manage Escape dismissal for mobile menu and return focus to trigger
+  useEffect(() => {
+    if (!isMenuOpen) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setIsMenuOpen(false);
+        menuTriggerRef.current?.focus();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isMenuOpen]);
 
   useEffect(() => {
     const sectionIds = ['about', 'schedule', 'life', 'visit'];
@@ -75,30 +94,46 @@ export default function PublicHeader() {
   return (
     <>
       <header className="bg-white/90 backdrop-blur-md w-full top-0 sticky border-b border-stone-200 flex items-center justify-between px-4 sm:px-6 lg:px-8 h-20 z-50 transition-colors shadow-sm">
-        <Link to="/" className="flex items-center group transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B0617] rounded-lg" aria-label="ASF FUTA Home">
+        <Link 
+          to="/" 
+          className="flex items-center group transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B0617] rounded-lg min-h-[44px] py-1" 
+          aria-label="ASF FUTA Home"
+          id="public-header-brand-logo"
+        >
           <Logo size="sm" theme="maroon" variant="futa" />
         </Link>
         
         {/* Mobile Menu Toggle */}
         <button 
-          aria-label="Toggle menu" 
-          className="md:hidden text-stone-600 hover:bg-stone-100 p-2.5 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl active:scale-95 transition-all focus-visible:outline-2 focus-visible:outline-[#5B0617]"
+          ref={menuTriggerRef}
+          type="button"
+          id="public-mobile-menu-trigger"
+          aria-label={isMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+          aria-expanded={isMenuOpen}
+          aria-controls="public-mobile-nav"
+          className="md:hidden text-stone-600 hover:bg-stone-100 p-2.5 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl active:scale-95 transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-[#5B0617]"
           onClick={() => setIsMenuOpen(!isMenuOpen)}
         >
           {isMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
         </button>
         
         {/* Desktop Nav */}
-        <nav className="hidden md:flex items-center gap-8">
+        <nav 
+          aria-label="Public Navigation" 
+          id="public-desktop-nav" 
+          className="hidden md:flex items-center gap-2 lg:gap-6"
+        >
           {navItems.map((item) => {
             const isActive = activeSection === item.id;
             return (
               <button 
                 key={item.id}
+                id={`public-nav-${item.id}`}
                 type="button" 
-                className={`font-body-md transition-all cursor-pointer relative py-1 focus-visible:outline-2 focus-visible:outline-[#5B0617] ${
+                aria-current={isActive ? 'true' : undefined}
+                className={`min-h-[44px] px-2.5 lg:px-3 py-2 inline-flex items-center justify-center font-body-md transition-all cursor-pointer relative rounded-lg focus-visible:outline-2 focus-visible:outline-[#5B0617] ${
                   isActive 
-                    ? 'text-[#5B0617] font-bold border-b-2 border-[#5B0617]' 
+                    ? 'text-[#5B0617] font-bold border-b-2 border-[#5B0617] rounded-b-none' 
                     : 'font-medium text-stone-600 hover:text-[#5B0617]'
                 }`} 
                 onClick={(e) => scrollToSection(e, item.id)}
@@ -113,6 +148,7 @@ export default function PublicHeader() {
         <div className="hidden md:flex items-center">
           <Link 
             to="/portal" 
+            id="public-desktop-portal-link"
             className="inline-flex items-center justify-center bg-[#18181B] text-white font-body-md font-semibold h-[44px] min-h-[44px] px-6 rounded-xl hover:bg-[#27272A] transition-colors shadow-sm focus-visible:outline-2 focus-visible:outline-[#5B0617]"
           >
             Member App
@@ -120,19 +156,26 @@ export default function PublicHeader() {
         </div>
       </header>
       
-      {/* Mobile Menu Overlay */}
-      <div className={`fixed inset-0 z-40 bg-white md:hidden pt-24 px-6 flex flex-col gap-8 transition-opacity duration-300 ${isMenuOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}`}>
-        <div className="flex flex-col gap-6">
+      {/* Mobile Menu Region */}
+      <nav 
+        id="public-mobile-nav"
+        aria-label="Mobile Navigation"
+        aria-hidden={!isMenuOpen}
+        className={`fixed inset-0 z-40 bg-white md:hidden pt-24 px-6 flex flex-col gap-8 transition-opacity duration-300 ${isMenuOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}`}
+      >
+        <div className="flex flex-col gap-4">
           {navItems.map((item) => {
             const isActive = activeSection === item.id;
             return (
               <button 
                 key={item.id}
+                id={`public-mobile-nav-${item.id}`}
                 type="button" 
-                className={`font-display-reading text-3xl border-b border-stone-100 pb-4 text-left cursor-pointer transition-colors ${
+                aria-current={isActive ? 'true' : undefined}
+                className={`min-h-[44px] py-2 font-display-reading text-2xl sm:text-3xl border-b border-stone-100 text-left cursor-pointer transition-colors flex items-center focus-visible:outline-2 focus-visible:outline-[#5B0617] rounded-md ${
                   isActive 
                     ? 'text-[#5B0617] font-bold pl-2 border-l-4 border-[#5B0617]' 
-                    : 'text-[#18181B]'
+                    : 'text-[#18181B] hover:text-[#5B0617]'
                 }`} 
                 onClick={(e) => scrollToSection(e, item.id)}
               >
@@ -141,16 +184,17 @@ export default function PublicHeader() {
             );
           })}
         </div>
-        <div className="mt-8">
+        <div className="mt-4">
           <Link 
             to="/portal" 
+            id="public-mobile-portal-link"
             onClick={() => setIsMenuOpen(false)}
-            className="w-full inline-flex items-center justify-center bg-[#5B0617] text-white font-body-md font-semibold h-[52px] px-6 rounded-xl hover:bg-[#7A1F2B] transition-colors shadow-sm"
+            className="w-full inline-flex items-center justify-center bg-[#5B0617] text-white font-body-md font-semibold h-[52px] min-h-[48px] px-6 rounded-xl hover:bg-[#7A1F2B] transition-colors shadow-sm focus-visible:outline-2 focus-visible:outline-[#5B0617]"
           >
             Open Member App
           </Link>
         </div>
-      </div>
+      </nav>
     </>
   );
 }

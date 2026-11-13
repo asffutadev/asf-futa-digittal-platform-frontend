@@ -3,82 +3,168 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { UserProfile, Notification, UserRole } from './types';
 import { mockNotifications } from './data/mockData';
 import { useDevState, devStateStore } from './dev/simulations/devState';
 import { isAuthorizedAdminRole } from './types/adminTypes';
 
-// Screens
-import PublicHome from './screens/public/PublicHome';
-import Welcome from './screens/Welcome';
-import SignIn from './screens/SignIn';
-import Register from './screens/Register';
-import CheckEmail from './screens/CheckEmail';
-import WelcomeBack from './screens/WelcomeBack';
+// Eager Core Screens
 import Home from './screens/Home';
-import Profile from './screens/Profile';
-import Notifications from './screens/Notifications';
-import HelpSupportPage from './screens/HelpSupportPage';
 import OfflineSyncPage from './screens/OfflineSyncPage';
-import SettingsPage from './screens/SettingsPage';
 import AboutPage from './screens/AboutPage';
-import BookmarksPage from './screens/BookmarksPage';
-import BibleHome from './screens/BibleHome';
-import BibleReaderPage from './screens/BibleReaderPage';
-import BibleSearchPage from './screens/BibleSearchPage';
-import BibleStudyHome from './screens/BibleStudyHome';
-import BibleStudyReader from './screens/BibleStudyReader';
-import BibleStudyArchive from './screens/BibleStudyArchive';
-import HymnHome from './screens/HymnHome';
-import HymnReader from './screens/HymnReader';
-import AnnouncementHome from './screens/AnnouncementHome';
-import AnnouncementDetail from './screens/AnnouncementDetail';
-import EventHome from './screens/EventHome';
-import EventSchedule from './screens/EventSchedule';
-import EventDetail from './screens/EventDetail';
 import BottomNav from './components/BottomNav';
 import { ReminderOffset } from './types';
 
-// Foundational School Screens (Batch 06)
-import FSHome from './screens/FSHome';
-import FSMaterials from './screens/FSMaterials';
-import FSReader from './screens/FSReader';
-import FSRestricted from './screens/FSRestricted';
-import FSOffline from './screens/FSOffline';
+// Public & Authentication Screens (Lazy-loaded for Phase 3.4C.3 route code-splitting)
+const PublicHome = React.lazy(() => import('./screens/public/PublicHome'));
+const Welcome = React.lazy(() => import('./screens/Welcome'));
+const SignIn = React.lazy(() => import('./screens/SignIn'));
+const Register = React.lazy(() => import('./screens/Register'));
+const CheckEmail = React.lazy(() => import('./screens/CheckEmail'));
+const WelcomeBack = React.lazy(() => import('./screens/WelcomeBack'));
 
-// Admin Platform Screens
-import { AdminLayout } from './screens/admin/AdminLayout';
-import { AdminEntry } from './screens/admin/AdminEntry';
-import { AdminDashboard } from './screens/admin/AdminDashboard';
-import { AdminContentLibrary } from './screens/admin/AdminContentLibrary';
-import { AdminContentEditor } from './screens/admin/AdminContentEditor';
-import { AdminContentPreview } from './screens/admin/AdminContentPreview';
-import { AdminMediaLibrary } from './screens/admin/AdminMediaLibrary';
-import { AdminMembers } from './screens/admin/AdminMembers';
-import { AdminEvents } from './screens/admin/AdminEvents';
-import { AdminSettings } from './screens/admin/AdminSettings';
-import { AdminLeadership } from './screens/admin/AdminLeadership';
-import { AdminHandover } from './screens/admin/AdminHandover';
-import { AdminGovernance } from './screens/admin/AdminGovernance';
-import { AdminGovernanceDetail } from './screens/admin/AdminGovernanceDetail';
-import { AdminSystemHealth } from './screens/admin/AdminSystemHealth';
-import { AdminTechnicalLogs } from './screens/admin/AdminTechnicalLogs';
-import { AdminSystemConfiguration } from './screens/admin/AdminSystemConfiguration';
-import { AdminRoleAssignmentExecution } from './screens/admin/AdminRoleAssignmentExecution';
-import { AdminWebsiteContentEditor } from './screens/admin/AdminWebsiteContentEditor';
-import { AdminPresidentAnalytics } from './screens/admin/AdminPresidentAnalytics';
+// Member Utility Screens (Lazy-loaded for Phase 3.4B.5 route code-splitting)
+const Profile = React.lazy(() => import('./screens/Profile'));
+const Notifications = React.lazy(() => import('./screens/Notifications'));
+const SettingsPage = React.lazy(() => import('./screens/SettingsPage'));
+const BookmarksPage = React.lazy(() => import('./screens/BookmarksPage'));
+const HelpSupportPage = React.lazy(() => import('./screens/HelpSupportPage'));
 
-// Foundational School Admin Platform Screens
-import { AdminFSStudents } from './screens/admin/AdminFSStudents';
-import { AdminFSAdmissions } from './screens/admin/AdminFSAdmissions';
-import { AdminFSTeachers } from './screens/admin/AdminFSTeachers';
-import { AdminFSClasses } from './screens/admin/AdminFSClasses';
-import { AdminFSMaterials } from './screens/admin/AdminFSMaterials';
-import { AdminFSActivity } from './screens/admin/AdminFSActivity';
+// Events and Announcements Screens (Lazy-loaded for Phase 3.4B.4 route code-splitting)
+const AnnouncementHome = React.lazy(() => import('./screens/AnnouncementHome'));
+const AnnouncementDetail = React.lazy(() => import('./screens/AnnouncementDetail'));
+const EventHome = React.lazy(() => import('./screens/EventHome'));
+const EventSchedule = React.lazy(() => import('./screens/EventSchedule'));
+const EventDetail = React.lazy(() => import('./screens/EventDetail'));
+
+// Holy Bible, Bible Study, and Hymnal Screens (Lazy-loaded for Phase 3.4B.3 route code-splitting)
+const BibleHome = React.lazy(() => import('./screens/BibleHome'));
+const BibleReaderPage = React.lazy(() => import('./screens/BibleReaderPage'));
+const BibleSearchPage = React.lazy(() => import('./screens/BibleSearchPage'));
+const BibleStudyHome = React.lazy(() => import('./screens/BibleStudyHome'));
+const BibleStudyReader = React.lazy(() => import('./screens/BibleStudyReader'));
+const BibleStudyArchive = React.lazy(() => import('./screens/BibleStudyArchive'));
+const HymnHome = React.lazy(() => import('./screens/HymnHome'));
+const HymnReader = React.lazy(() => import('./screens/HymnReader'));
+
+// Foundational School Screens (Lazy-loaded for Phase 3.4B.2 route code-splitting)
+const FSHome = React.lazy(() => import('./screens/FSHome'));
+const FSMaterials = React.lazy(() => import('./screens/FSMaterials'));
+const FSReader = React.lazy(() => import('./screens/FSReader'));
+const FSRestricted = React.lazy(() => import('./screens/FSRestricted'));
+const FSOffline = React.lazy(() => import('./screens/FSOffline'));
+
+// Admin Platform Screens (Lazy-loaded for Phase 3.4B.1 route code-splitting)
+const AdminLayout = React.lazy(() => import('./screens/admin/AdminLayout').then(m => ({ default: m.AdminLayout })));
+const AdminEntry = React.lazy(() => import('./screens/admin/AdminEntry').then(m => ({ default: m.AdminEntry })));
+const AdminDashboard = React.lazy(() => import('./screens/admin/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
+const AdminContentLibrary = React.lazy(() => import('./screens/admin/AdminContentLibrary').then(m => ({ default: m.AdminContentLibrary })));
+const AdminContentEditor = React.lazy(() => import('./screens/admin/AdminContentEditor').then(m => ({ default: m.AdminContentEditor })));
+const AdminContentPreview = React.lazy(() => import('./screens/admin/AdminContentPreview').then(m => ({ default: m.AdminContentPreview })));
+const AdminMediaLibrary = React.lazy(() => import('./screens/admin/AdminMediaLibrary').then(m => ({ default: m.AdminMediaLibrary })));
+const AdminMembers = React.lazy(() => import('./screens/admin/AdminMembers').then(m => ({ default: m.AdminMembers })));
+const AdminEvents = React.lazy(() => import('./screens/admin/AdminEvents').then(m => ({ default: m.AdminEvents })));
+const AdminSettings = React.lazy(() => import('./screens/admin/AdminSettings').then(m => ({ default: m.AdminSettings })));
+const AdminLeadership = React.lazy(() => import('./screens/admin/AdminLeadership').then(m => ({ default: m.AdminLeadership })));
+const AdminHandover = React.lazy(() => import('./screens/admin/AdminHandover').then(m => ({ default: m.AdminHandover })));
+const AdminGovernance = React.lazy(() => import('./screens/admin/AdminGovernance').then(m => ({ default: m.AdminGovernance })));
+const AdminGovernanceDetail = React.lazy(() => import('./screens/admin/AdminGovernanceDetail').then(m => ({ default: m.AdminGovernanceDetail })));
+const AdminSystemHealth = React.lazy(() => import('./screens/admin/AdminSystemHealth').then(m => ({ default: m.AdminSystemHealth })));
+const AdminTechnicalLogs = React.lazy(() => import('./screens/admin/AdminTechnicalLogs').then(m => ({ default: m.AdminTechnicalLogs })));
+const AdminSystemConfiguration = React.lazy(() => import('./screens/admin/AdminSystemConfiguration').then(m => ({ default: m.AdminSystemConfiguration })));
+const AdminRoleAssignmentExecution = React.lazy(() => import('./screens/admin/AdminRoleAssignmentExecution').then(m => ({ default: m.AdminRoleAssignmentExecution })));
+const AdminWebsiteContentEditor = React.lazy(() => import('./screens/admin/AdminWebsiteContentEditor').then(m => ({ default: m.AdminWebsiteContentEditor })));
+const AdminPresidentAnalytics = React.lazy(() => import('./screens/admin/AdminPresidentAnalytics').then(m => ({ default: m.AdminPresidentAnalytics })));
+
+// Foundational School Admin Platform Screens (Lazy-loaded)
+const AdminFSStudents = React.lazy(() => import('./screens/admin/AdminFSStudents').then(m => ({ default: m.AdminFSStudents })));
+const AdminFSAdmissions = React.lazy(() => import('./screens/admin/AdminFSAdmissions').then(m => ({ default: m.AdminFSAdmissions })));
+const AdminFSTeachers = React.lazy(() => import('./screens/admin/AdminFSTeachers').then(m => ({ default: m.AdminFSTeachers })));
+const AdminFSClasses = React.lazy(() => import('./screens/admin/AdminFSClasses').then(m => ({ default: m.AdminFSClasses })));
+const AdminFSMaterials = React.lazy(() => import('./screens/admin/AdminFSMaterials').then(m => ({ default: m.AdminFSMaterials })));
+const AdminFSActivity = React.lazy(() => import('./screens/admin/AdminFSActivity').then(m => ({ default: m.AdminFSActivity })));
+
 import { AdminRouteGuard } from './components/admin/AdminRouteGuard';
+import { AdminLoadingFallback } from './components/admin/AdminLoadingFallback';
+import { AdminRouteErrorBoundary } from './components/admin/AdminRouteErrorBoundary';
+import { FSLoadingFallback } from './components/fs/FSLoadingFallback';
+import { FSRouteErrorBoundary } from './components/fs/FSRouteErrorBoundary';
+import { MemberRouteLoadingFallback } from './components/common/MemberRouteLoadingFallback';
+import { MemberRouteErrorBoundary } from './components/common/MemberRouteErrorBoundary';
 
+interface AdminLazyWrapperProps {
+  children: React.ReactNode;
+  message?: string;
+  fallbackTitle?: string;
+}
+
+const AdminLazyWrapper: React.FC<AdminLazyWrapperProps> = ({
+  children,
+  message,
+  fallbackTitle
+}) => (
+  <AdminRouteErrorBoundary fallbackTitle={fallbackTitle}>
+    <Suspense fallback={<AdminLoadingFallback message={message} />}>
+      {children}
+    </Suspense>
+  </AdminRouteErrorBoundary>
+);
+
+interface FSLazyWrapperProps {
+  children: React.ReactNode;
+  message?: string;
+  fallbackTitle?: string;
+}
+
+const FSLazyWrapper: React.FC<FSLazyWrapperProps> = ({
+  children,
+  message,
+  fallbackTitle
+}) => (
+  <FSRouteErrorBoundary fallbackTitle={fallbackTitle}>
+    <Suspense fallback={<FSLoadingFallback message={message} />}>
+      {children}
+    </Suspense>
+  </FSRouteErrorBoundary>
+);
+
+interface MemberLazyWrapperProps {
+  children: React.ReactNode;
+  message?: string;
+  fallbackTitle?: string;
+}
+
+const MemberLazyWrapper: React.FC<MemberLazyWrapperProps> = ({
+  children,
+  message,
+  fallbackTitle
+}) => (
+  <MemberRouteErrorBoundary fallbackTitle={fallbackTitle}>
+    <Suspense fallback={<MemberRouteLoadingFallback message={message} />}>
+      {children}
+    </Suspense>
+  </MemberRouteErrorBoundary>
+);
+
+interface PublicAuthLazyWrapperProps {
+  children: React.ReactNode;
+  message?: string;
+  fallbackTitle?: string;
+}
+
+const PublicAuthLazyWrapper: React.FC<PublicAuthLazyWrapperProps> = ({
+  children,
+  message,
+  fallbackTitle
+}) => (
+  <MemberRouteErrorBoundary fallbackTitle={fallbackTitle}>
+    <Suspense fallback={<MemberRouteLoadingFallback message={message} />}>
+      {children}
+    </Suspense>
+  </MemberRouteErrorBoundary>
+);
 
 // Components
 import { DevToolsDrawer } from './dev/DevToolsDrawer';
@@ -472,32 +558,60 @@ function AppContent() {
       {/* Public Website */}
       <Route 
         path="/" 
-        element={<PublicHome />} 
+        element={
+          <PublicAuthLazyWrapper message="Loading website..." fallbackTitle="Unable to load website">
+            <PublicHome />
+          </PublicAuthLazyWrapper>
+        } 
       />
       {/* Unauthenticated / Landing Screens for Portal */}
       <Route 
         path="/portal" 
-        element={isAuthLoading ? null : (currentUser ? <Navigate to="/home" replace /> : <Welcome />)} 
+        element={isAuthLoading ? null : (currentUser ? <Navigate to="/home" replace /> : (
+          <PublicAuthLazyWrapper message="Loading Portal..." fallbackTitle="Unable to load Portal">
+            <Welcome />
+          </PublicAuthLazyWrapper>
+        ))} 
       />
       <Route 
         path="/sign-in" 
-        element={isAuthLoading ? null : (currentUser ? <Navigate to="/home" replace /> : <SignIn onLoginSuccess={handleLoginSuccess} />)} 
+        element={isAuthLoading ? null : (currentUser ? <Navigate to="/home" replace /> : (
+          <PublicAuthLazyWrapper message="Loading Sign In..." fallbackTitle="Unable to load Sign In">
+            <SignIn onLoginSuccess={handleLoginSuccess} />
+          </PublicAuthLazyWrapper>
+        ))} 
       />
       <Route 
         path="/register" 
-        element={isAuthLoading ? null : (currentUser ? <Navigate to="/home" replace /> : <Register onLoginSuccess={handleLoginSuccess} />)} 
+        element={isAuthLoading ? null : (currentUser ? <Navigate to="/home" replace /> : (
+          <PublicAuthLazyWrapper message="Loading Registration..." fallbackTitle="Unable to load Registration">
+            <Register onLoginSuccess={handleLoginSuccess} />
+          </PublicAuthLazyWrapper>
+        ))} 
       />
       <Route 
         path="/check-email" 
-        element={isAuthLoading ? null : (currentUser ? <Navigate to="/home" replace /> : <CheckEmail />)} 
+        element={isAuthLoading ? null : (currentUser ? <Navigate to="/home" replace /> : (
+          <PublicAuthLazyWrapper message="Loading..." fallbackTitle="Unable to load verification screen">
+            <CheckEmail />
+          </PublicAuthLazyWrapper>
+        ))} 
       />
       <Route 
         path="/welcome-back" 
-        element={<WelcomeBack onLoginSuccess={handleLoginSuccess} />} 
+        element={
+          <PublicAuthLazyWrapper message="Verifying session..." fallbackTitle="Unable to verify authentication">
+            <WelcomeBack onLoginSuccess={handleLoginSuccess} />
+          </PublicAuthLazyWrapper>
+        } 
       />
       <Route 
         path="/auth/verify" 
-        element={<WelcomeBack onLoginSuccess={handleLoginSuccess} />} 
+        element={
+          <PublicAuthLazyWrapper message="Verifying session..." fallbackTitle="Unable to verify authentication">
+            <WelcomeBack onLoginSuccess={handleLoginSuccess} />
+          </PublicAuthLazyWrapper>
+        } 
       />
 
       {/* Authenticated Member Core Screens */}
@@ -508,29 +622,37 @@ function AppContent() {
       <Route 
         path="/profile" 
         element={renderLayout(
-          <Profile 
-            currentUser={currentUser} 
-            onUpdateProfile={handleUpdateProfile}
-            onToggleRole={handleToggleRole}
-          />
+          <MemberLazyWrapper fallbackTitle="Unable to load Profile" message="Loading Profile...">
+            <Profile 
+              currentUser={currentUser} 
+              onUpdateProfile={handleUpdateProfile}
+              onToggleRole={handleToggleRole}
+            />
+          </MemberLazyWrapper>
         )} 
       />
       <Route 
         path="/notifications" 
         element={renderLayout(
-          <Notifications 
-            notifications={notifications}
-            onMarkAllAsRead={handleMarkAllAsRead}
-            onClearAll={handleClearAll}
-            onToggleRead={handleToggleRead}
-          />
+          <MemberLazyWrapper fallbackTitle="Unable to load Notifications" message="Loading Notifications...">
+            <Notifications 
+              notifications={notifications}
+              onMarkAllAsRead={handleMarkAllAsRead}
+              onClearAll={handleClearAll}
+              onToggleRead={handleToggleRead}
+            />
+          </MemberLazyWrapper>
         )} 
       />
 
       {/* Support & Utility Routes */}
       <Route 
         path="/help" 
-        element={renderLayout(<HelpSupportPage />)} 
+        element={renderLayout(
+          <MemberLazyWrapper fallbackTitle="Unable to load Help & Support" message="Loading Help & Support...">
+            <HelpSupportPage />
+          </MemberLazyWrapper>
+        )} 
       />
       <Route 
         path="/help-support" 
@@ -548,9 +670,11 @@ function AppContent() {
       <Route 
         path="/settings" 
         element={renderLayout(
-          <SettingsPage 
-            onLogout={handleLogout}
-          />
+          <MemberLazyWrapper fallbackTitle="Unable to load Settings" message="Loading Settings...">
+            <SettingsPage 
+              onLogout={handleLogout}
+            />
+          </MemberLazyWrapper>
         )} 
       />
       <Route 
@@ -559,71 +683,87 @@ function AppContent() {
       />
       <Route 
         path="/bookmarks" 
-        element={renderLayout(<BookmarksPage />)} 
+        element={renderLayout(
+          <MemberLazyWrapper fallbackTitle="Unable to load Bookmarks" message="Loading Bookmarks...">
+            <BookmarksPage />
+          </MemberLazyWrapper>
+        )} 
       />
 
       {/* Holy Bible Experience routes */}
       <Route 
         path="/bible" 
         element={renderLayout(
-          <BibleHome 
-            isOfflineSimulated={isOfflineSimulated}
-            onToggleOffline={() => setIsOfflineSimulated(!isOfflineSimulated)}
-            activeVersionId={activeVersionId}
-            onVersionChange={setActiveVersionId}
-          />
+          <MemberLazyWrapper fallbackTitle="Unable to load Holy Bible" message="Loading Holy Bible...">
+            <BibleHome 
+              isOfflineSimulated={isOfflineSimulated}
+              onToggleOffline={() => setIsOfflineSimulated(!isOfflineSimulated)}
+              activeVersionId={activeVersionId}
+              onVersionChange={setActiveVersionId}
+            />
+          </MemberLazyWrapper>
         )} 
       />
       <Route 
         path="/bible/read/:bookId/:chapterId" 
         element={renderLayout(
-          <BibleReaderPage 
-            isOfflineSimulated={isOfflineSimulated}
-            activeVersionId={activeVersionId}
-            onVersionChange={setActiveVersionId}
-          />,
+          <MemberLazyWrapper fallbackTitle="Unable to load Bible Reader" message="Loading Scripture...">
+            <BibleReaderPage 
+              isOfflineSimulated={isOfflineSimulated}
+              activeVersionId={activeVersionId}
+              onVersionChange={setActiveVersionId}
+            />
+          </MemberLazyWrapper>,
           { hideHeader: true }
         )} 
       />
       <Route 
         path="/bible/read/:bookId/:chapterId/:verseId" 
         element={renderLayout(
-          <BibleReaderPage 
-            isOfflineSimulated={isOfflineSimulated}
-            activeVersionId={activeVersionId}
-            onVersionChange={setActiveVersionId}
-          />,
+          <MemberLazyWrapper fallbackTitle="Unable to load Bible Reader" message="Loading Scripture...">
+            <BibleReaderPage 
+              isOfflineSimulated={isOfflineSimulated}
+              activeVersionId={activeVersionId}
+              onVersionChange={setActiveVersionId}
+            />
+          </MemberLazyWrapper>,
           { hideHeader: true }
         )} 
       />
       <Route 
         path="/bible/:bookId/:chapterId" 
         element={renderLayout(
-          <BibleReaderPage 
-            isOfflineSimulated={isOfflineSimulated}
-            activeVersionId={activeVersionId}
-            onVersionChange={setActiveVersionId}
-          />,
+          <MemberLazyWrapper fallbackTitle="Unable to load Bible Reader" message="Loading Scripture...">
+            <BibleReaderPage 
+              isOfflineSimulated={isOfflineSimulated}
+              activeVersionId={activeVersionId}
+              onVersionChange={setActiveVersionId}
+            />
+          </MemberLazyWrapper>,
           { hideHeader: true }
         )} 
       />
       <Route 
         path="/bible/:bookId/:chapterId/:verseId" 
         element={renderLayout(
-          <BibleReaderPage 
-            isOfflineSimulated={isOfflineSimulated}
-            activeVersionId={activeVersionId}
-            onVersionChange={setActiveVersionId}
-          />,
+          <MemberLazyWrapper fallbackTitle="Unable to load Bible Reader" message="Loading Scripture...">
+            <BibleReaderPage 
+              isOfflineSimulated={isOfflineSimulated}
+              activeVersionId={activeVersionId}
+              onVersionChange={setActiveVersionId}
+            />
+          </MemberLazyWrapper>,
           { hideHeader: true }
         )} 
       />
       <Route 
         path="/bible/search" 
         element={renderLayout(
-          <BibleSearchPage 
-            activeVersionId={activeVersionId}
-          />
+          <MemberLazyWrapper fallbackTitle="Unable to load Bible Search" message="Loading Bible Search...">
+            <BibleSearchPage 
+              activeVersionId={activeVersionId}
+            />
+          </MemberLazyWrapper>
         )} 
       />
 
@@ -631,41 +771,49 @@ function AppContent() {
       <Route 
         path="/bible-study" 
         element={renderLayout(
-          <BibleStudyHome 
-            isOfflineSimulated={isOfflineSimulated}
-            onToggleOffline={() => setIsOfflineSimulated(!isOfflineSimulated)}
-            bookmarkedStudyIds={bookmarkedStudyIds}
-          />
+          <MemberLazyWrapper fallbackTitle="Unable to load Bible Study" message="Loading Bible Study...">
+            <BibleStudyHome 
+              isOfflineSimulated={isOfflineSimulated}
+              onToggleOffline={() => setIsOfflineSimulated(!isOfflineSimulated)}
+              bookmarkedStudyIds={bookmarkedStudyIds}
+            />
+          </MemberLazyWrapper>
         )} 
       />
       <Route 
         path="/bible-study/read/:studyId" 
         element={renderLayout(
-          <BibleStudyReader 
-            bookmarkedStudyIds={bookmarkedStudyIds}
-            onToggleBookmark={handleToggleBookmarkStudy}
-            activeVersionId={activeVersionId}
-          />,
+          <MemberLazyWrapper fallbackTitle="Unable to load Bible Study Outline" message="Loading Study Outline...">
+            <BibleStudyReader 
+              bookmarkedStudyIds={bookmarkedStudyIds}
+              onToggleBookmark={handleToggleBookmarkStudy}
+              activeVersionId={activeVersionId}
+            />
+          </MemberLazyWrapper>,
           { hideHeader: true }
         )} 
       />
       <Route 
         path="/bible-study/:studyId" 
         element={renderLayout(
-          <BibleStudyReader 
-            bookmarkedStudyIds={bookmarkedStudyIds}
-            onToggleBookmark={handleToggleBookmarkStudy}
-            activeVersionId={activeVersionId}
-          />,
+          <MemberLazyWrapper fallbackTitle="Unable to load Bible Study Outline" message="Loading Study Outline...">
+            <BibleStudyReader 
+              bookmarkedStudyIds={bookmarkedStudyIds}
+              onToggleBookmark={handleToggleBookmarkStudy}
+              activeVersionId={activeVersionId}
+            />
+          </MemberLazyWrapper>,
           { hideHeader: true }
         )} 
       />
       <Route 
         path="/bible-study/archive" 
         element={renderLayout(
-          <BibleStudyArchive 
-            bookmarkedStudyIds={bookmarkedStudyIds}
-          />
+          <MemberLazyWrapper fallbackTitle="Unable to load Bible Study Archive" message="Loading Study Archive...">
+            <BibleStudyArchive 
+              bookmarkedStudyIds={bookmarkedStudyIds}
+            />
+          </MemberLazyWrapper>
         )} 
       />
 
@@ -673,52 +821,62 @@ function AppContent() {
       <Route 
         path="/hymns" 
         element={renderLayout(
-          <HymnHome 
-            isOfflineSimulated={isOfflineSimulated}
-            onToggleOffline={() => setIsOfflineSimulated(!isOfflineSimulated)}
-            bookmarkedHymnIds={bookmarkedHymnIds}
-          />
+          <MemberLazyWrapper fallbackTitle="Unable to load Hymn Book" message="Loading Hymn Book...">
+            <HymnHome 
+              isOfflineSimulated={isOfflineSimulated}
+              onToggleOffline={() => setIsOfflineSimulated(!isOfflineSimulated)}
+              bookmarkedHymnIds={bookmarkedHymnIds}
+            />
+          </MemberLazyWrapper>
         )} 
       />
       <Route 
         path="/hymns/bookmarks" 
         element={renderLayout(
-          <HymnHome 
-            isOfflineSimulated={isOfflineSimulated}
-            onToggleOffline={() => setIsOfflineSimulated(!isOfflineSimulated)}
-            bookmarkedHymnIds={bookmarkedHymnIds}
-          />
+          <MemberLazyWrapper fallbackTitle="Unable to load Bookmarked Hymns" message="Loading Bookmarked Hymns...">
+            <HymnHome 
+              isOfflineSimulated={isOfflineSimulated}
+              onToggleOffline={() => setIsOfflineSimulated(!isOfflineSimulated)}
+              bookmarkedHymnIds={bookmarkedHymnIds}
+            />
+          </MemberLazyWrapper>
         )} 
       />
       <Route 
         path="/hymns/search" 
         element={renderLayout(
-          <HymnHome 
-            isOfflineSimulated={isOfflineSimulated}
-            onToggleOffline={() => setIsOfflineSimulated(!isOfflineSimulated)}
-            bookmarkedHymnIds={bookmarkedHymnIds}
-          />
+          <MemberLazyWrapper fallbackTitle="Unable to load Hymn Search" message="Loading Hymn Search...">
+            <HymnHome 
+              isOfflineSimulated={isOfflineSimulated}
+              onToggleOffline={() => setIsOfflineSimulated(!isOfflineSimulated)}
+              bookmarkedHymnIds={bookmarkedHymnIds}
+            />
+          </MemberLazyWrapper>
         )} 
       />
       <Route 
         path="/hymns/read/:hymnId" 
         element={renderLayout(
-          <HymnReader 
-            isOfflineSimulated={isOfflineSimulated}
-            bookmarkedHymnIds={bookmarkedHymnIds}
-            onToggleBookmark={handleToggleBookmarkHymn}
-          />,
+          <MemberLazyWrapper fallbackTitle="Unable to load Hymn" message="Loading Hymn...">
+            <HymnReader 
+              isOfflineSimulated={isOfflineSimulated}
+              bookmarkedHymnIds={bookmarkedHymnIds}
+              onToggleBookmark={handleToggleBookmarkHymn}
+            />
+          </MemberLazyWrapper>,
           { hideHeader: true }
         )} 
       />
       <Route 
         path="/hymns/:hymnId" 
         element={renderLayout(
-          <HymnReader 
-            isOfflineSimulated={isOfflineSimulated}
-            bookmarkedHymnIds={bookmarkedHymnIds}
-            onToggleBookmark={handleToggleBookmarkHymn}
-          />,
+          <MemberLazyWrapper fallbackTitle="Unable to load Hymn" message="Loading Hymn...">
+            <HymnReader 
+              isOfflineSimulated={isOfflineSimulated}
+              bookmarkedHymnIds={bookmarkedHymnIds}
+              onToggleBookmark={handleToggleBookmarkHymn}
+            />
+          </MemberLazyWrapper>,
           { hideHeader: true }
         )} 
       />
@@ -727,21 +885,25 @@ function AppContent() {
       <Route 
         path="/announcements" 
         element={renderLayout(
-          <AnnouncementHome 
-            isOfflineSimulated={isOfflineSimulated}
-            onToggleOffline={() => setIsOfflineSimulated(!isOfflineSimulated)}
-            readAnnouncementIds={readAnnouncementIds}
-            onMarkAsRead={handleMarkAnnouncementAsRead}
-          />
+          <MemberLazyWrapper fallbackTitle="Unable to load Announcements" message="Loading Announcements...">
+            <AnnouncementHome 
+              isOfflineSimulated={isOfflineSimulated}
+              onToggleOffline={() => setIsOfflineSimulated(!isOfflineSimulated)}
+              readAnnouncementIds={readAnnouncementIds}
+              onMarkAsRead={handleMarkAnnouncementAsRead}
+            />
+          </MemberLazyWrapper>
         )} 
       />
       <Route 
         path="/announcements/:announcementId" 
         element={renderLayout(
-          <AnnouncementDetail 
-            isOfflineSimulated={isOfflineSimulated}
-            onMarkAsRead={handleMarkAnnouncementAsRead}
-          />
+          <MemberLazyWrapper fallbackTitle="Unable to load Announcement" message="Loading Announcement...">
+            <AnnouncementDetail 
+              isOfflineSimulated={isOfflineSimulated}
+              onMarkAsRead={handleMarkAnnouncementAsRead}
+            />
+          </MemberLazyWrapper>
         )} 
       />
 
@@ -749,29 +911,35 @@ function AppContent() {
       <Route 
         path="/events" 
         element={renderLayout(
-          <EventHome 
-            isOfflineSimulated={isOfflineSimulated}
-            onToggleOffline={() => setIsOfflineSimulated(!isOfflineSimulated)}
-            remindedEventIds={remindedEventIds}
-          />
+          <MemberLazyWrapper fallbackTitle="Unable to load Events" message="Loading Events...">
+            <EventHome 
+              isOfflineSimulated={isOfflineSimulated}
+              onToggleOffline={() => setIsOfflineSimulated(!isOfflineSimulated)}
+              remindedEventIds={remindedEventIds}
+            />
+          </MemberLazyWrapper>
         )} 
       />
       <Route 
         path="/events/schedule" 
         element={renderLayout(
-          <EventSchedule 
-            isOfflineSimulated={isOfflineSimulated}
-          />
+          <MemberLazyWrapper fallbackTitle="Unable to load Event Schedule" message="Loading Event Schedule...">
+            <EventSchedule 
+              isOfflineSimulated={isOfflineSimulated}
+            />
+          </MemberLazyWrapper>
         )} 
       />
       <Route 
         path="/events/:eventId" 
         element={renderLayout(
-          <EventDetail 
-            isOfflineSimulated={isOfflineSimulated}
-            remindedEventIds={remindedEventIds}
-            onToggleReminder={handleToggleEventReminder}
-          />
+          <MemberLazyWrapper fallbackTitle="Unable to load Event Details" message="Loading Event Details...">
+            <EventDetail 
+              isOfflineSimulated={isOfflineSimulated}
+              remindedEventIds={remindedEventIds}
+              onToggleReminder={handleToggleEventReminder}
+            />
+          </MemberLazyWrapper>
         )} 
       />
 
@@ -779,12 +947,14 @@ function AppContent() {
       <Route 
         path="/fs" 
         element={renderLayout(
-          <FSHome 
-            isOfflineSimulated={isOfflineSimulated}
-            onToggleOffline={() => setIsOfflineSimulated(!isOfflineSimulated)}
-            isRestrictedSimulated={isRestrictedSimulated}
-            onToggleRestricted={() => setIsRestrictedSimulated(!isRestrictedSimulated)}
-          />
+          <FSLazyWrapper message="Loading Foundational School...">
+            <FSHome 
+              isOfflineSimulated={isOfflineSimulated}
+              onToggleOffline={() => setIsOfflineSimulated(!isOfflineSimulated)}
+              isRestrictedSimulated={isRestrictedSimulated}
+              onToggleRestricted={() => setIsRestrictedSimulated(!isRestrictedSimulated)}
+            />
+          </FSLazyWrapper>
         )} 
       />
       <Route 
@@ -794,12 +964,14 @@ function AppContent() {
       <Route 
         path="/fs/materials" 
         element={renderLayout(
-          <FSMaterials 
-            isOfflineSimulated={isOfflineSimulated}
-            onToggleOffline={() => setIsOfflineSimulated(!isOfflineSimulated)}
-            isRestrictedSimulated={isRestrictedSimulated}
-            onToggleRestricted={() => setIsRestrictedSimulated(!isRestrictedSimulated)}
-          />
+          <FSLazyWrapper message="Loading course materials...">
+            <FSMaterials 
+              isOfflineSimulated={isOfflineSimulated}
+              onToggleOffline={() => setIsOfflineSimulated(!isOfflineSimulated)}
+              isRestrictedSimulated={isRestrictedSimulated}
+              onToggleRestricted={() => setIsRestrictedSimulated(!isRestrictedSimulated)}
+            />
+          </FSLazyWrapper>
         )} 
       />
       <Route 
@@ -809,7 +981,9 @@ function AppContent() {
       <Route 
         path="/fs/materials/:materialId" 
         element={renderLayout(
-          <FSReader />,
+          <FSLazyWrapper message="Opening study reader...">
+            <FSReader />
+          </FSLazyWrapper>,
           { hideHeader: true }
         )} 
       />
@@ -820,7 +994,9 @@ function AppContent() {
       <Route 
         path="/fs/restricted" 
         element={renderLayout(
-          <FSRestricted />
+          <FSLazyWrapper message="Checking enrollment status...">
+            <FSRestricted />
+          </FSLazyWrapper>
         )} 
       />
       <Route 
@@ -830,7 +1006,9 @@ function AppContent() {
       <Route 
         path="/fs/offline" 
         element={renderLayout(
-          <FSOffline />
+          <FSLazyWrapper message="Checking offline availability...">
+            <FSOffline />
+          </FSLazyWrapper>
         )} 
       />
       <Route 
@@ -839,17 +1017,42 @@ function AppContent() {
       />
 
       {/* Authenticated ASF Admin Platform Routes */}
-      <Route path="/admin" element={<AdminLayout />}>
+      <Route 
+        path="/admin" 
+        element={
+          <AdminRouteErrorBoundary fallbackTitle="Unable to Load Administrative Portal">
+            <Suspense fallback={<AdminLoadingFallback message="Initializing administrative portal..." fullPage />}>
+              <AdminLayout />
+            </Suspense>
+          </AdminRouteErrorBoundary>
+        }
+      >
         <Route index element={<Navigate to="/admin/dashboard" replace />} />
-        <Route path="entry" element={<AdminEntry />} />
-        <Route path="dashboard" element={<AdminDashboard />} />
+        <Route 
+          path="entry" 
+          element={
+            <AdminLazyWrapper message="Loading entry portal...">
+              <AdminEntry />
+            </AdminLazyWrapper>
+          } 
+        />
+        <Route 
+          path="dashboard" 
+          element={
+            <AdminLazyWrapper message="Loading administrative dashboard...">
+              <AdminDashboard />
+            </AdminLazyWrapper>
+          } 
+        />
 
         {/* Foundational School Executive Domain Routes */}
         <Route 
           path="fs/students" 
           element={
             <AdminRouteGuard requiredPermission="fs.students.view" moduleName="FS Students Management" requiredScope="FS Coordinator / Discipleship Oversight">
-              <AdminFSStudents />
+              <AdminLazyWrapper message="Loading students roster...">
+                <AdminFSStudents />
+              </AdminLazyWrapper>
             </AdminRouteGuard>
           } 
         />
@@ -857,7 +1060,9 @@ function AppContent() {
           path="fs/admissions" 
           element={
             <AdminRouteGuard requiredPermission="fs.admissions.review" moduleName="FS Admissions & Applications" requiredScope="FS Coordinator / Discipleship Oversight">
-              <AdminFSAdmissions />
+              <AdminLazyWrapper message="Loading admissions portal...">
+                <AdminFSAdmissions />
+              </AdminLazyWrapper>
             </AdminRouteGuard>
           } 
         />
@@ -865,7 +1070,9 @@ function AppContent() {
           path="fs/materials" 
           element={
             <AdminRouteGuard requiredPermission="fs.materials.manage" moduleName="FS Study Materials & Syllabus" requiredScope="FS Coordinator / Discipleship Oversight">
-              <AdminFSMaterials />
+              <AdminLazyWrapper message="Loading study materials...">
+                <AdminFSMaterials />
+              </AdminLazyWrapper>
             </AdminRouteGuard>
           } 
         />
@@ -873,7 +1080,9 @@ function AppContent() {
           path="fs/classes" 
           element={
             <AdminRouteGuard requiredPermission="fs.classes.manage" moduleName="FS Classes Management" requiredScope="FS Coordinator / Discipleship Oversight">
-              <AdminFSClasses />
+              <AdminLazyWrapper message="Loading class management...">
+                <AdminFSClasses />
+              </AdminLazyWrapper>
             </AdminRouteGuard>
           } 
         />
@@ -881,7 +1090,9 @@ function AppContent() {
           path="fs/teachers" 
           element={
             <AdminRouteGuard requiredPermission="fs.teachers.assign" moduleName="FS Teachers & Assignments" requiredScope="FS Coordinator / Discipleship Oversight">
-              <AdminFSTeachers />
+              <AdminLazyWrapper message="Loading teachers & instructors...">
+                <AdminFSTeachers />
+              </AdminLazyWrapper>
             </AdminRouteGuard>
           } 
         />
@@ -892,7 +1103,9 @@ function AppContent() {
           path="leadership" 
           element={
             <AdminRouteGuard requiredPermission="leadership.view" moduleName="Executive Leadership & Appointments" requiredScope="President & Secretariat">
-              <AdminLeadership />
+              <AdminLazyWrapper message="Loading leadership registry...">
+                <AdminLeadership />
+              </AdminLazyWrapper>
             </AdminRouteGuard>
           } 
         />
@@ -900,7 +1113,9 @@ function AppContent() {
           path="handover" 
           element={
             <AdminRouteGuard requiredPermission="handover.view" moduleName="Executive Handover & Continuity" requiredScope="President & Executive Council">
-              <AdminHandover />
+              <AdminLazyWrapper message="Loading handover workspace...">
+                <AdminHandover />
+              </AdminLazyWrapper>
             </AdminRouteGuard>
           } 
         />
@@ -908,7 +1123,9 @@ function AppContent() {
           path="governance" 
           element={
             <AdminRouteGuard requiredPermission="governance.view" moduleName="Fellowship Governance & Approvals" requiredScope="President & Executive Council">
-              <AdminGovernance />
+              <AdminLazyWrapper message="Loading governance approvals...">
+                <AdminGovernance />
+              </AdminLazyWrapper>
             </AdminRouteGuard>
           } 
         />
@@ -916,7 +1133,9 @@ function AppContent() {
           path="governance/:requestId" 
           element={
             <AdminRouteGuard requiredPermission="governance.view" moduleName="Fellowship Governance & Approvals" requiredScope="President & Executive Council">
-              <AdminGovernanceDetail />
+              <AdminLazyWrapper message="Loading governance request...">
+                <AdminGovernanceDetail />
+              </AdminLazyWrapper>
             </AdminRouteGuard>
           } 
         />
@@ -926,7 +1145,9 @@ function AppContent() {
           path="website-content" 
           element={
             <AdminRouteGuard requiredPermission="announcements.edit" moduleName="Website Copy Editing" requiredScope="Publicity & Editorial Desk">
-              <AdminWebsiteContentEditor />
+              <AdminLazyWrapper message="Loading website copy editor...">
+                <AdminWebsiteContentEditor />
+              </AdminLazyWrapper>
             </AdminRouteGuard>
           } 
         />
@@ -934,7 +1155,9 @@ function AppContent() {
           path="content" 
           element={
             <AdminRouteGuard requiredPermission="announcements.view" moduleName="Announcements Library" requiredScope="Publicity & Editorial Desk">
-              <AdminContentLibrary />
+              <AdminLazyWrapper message="Loading announcements library...">
+                <AdminContentLibrary />
+              </AdminLazyWrapper>
             </AdminRouteGuard>
           } 
         />
@@ -942,7 +1165,9 @@ function AppContent() {
           path="content/new" 
           element={
             <AdminRouteGuard requiredPermission="announcements.create" moduleName="Create Announcement" requiredScope="Publicity & Editorial Desk">
-              <AdminContentEditor />
+              <AdminLazyWrapper message="Initializing announcement composer...">
+                <AdminContentEditor />
+              </AdminLazyWrapper>
             </AdminRouteGuard>
           } 
         />
@@ -950,7 +1175,9 @@ function AppContent() {
           path="content/edit/:id" 
           element={
             <AdminRouteGuard requiredPermission="announcements.edit" moduleName="Edit Announcement" requiredScope="Publicity & Editorial Desk">
-              <AdminContentEditor />
+              <AdminLazyWrapper message="Loading announcement editor...">
+                <AdminContentEditor />
+              </AdminLazyWrapper>
             </AdminRouteGuard>
           } 
         />
@@ -958,7 +1185,9 @@ function AppContent() {
           path="content/preview/:id" 
           element={
             <AdminRouteGuard requiredPermission="announcements.view" moduleName="Preview Announcement" requiredScope="Publicity & Editorial Desk">
-              <AdminContentPreview />
+              <AdminLazyWrapper message="Loading announcement preview...">
+                <AdminContentPreview />
+              </AdminLazyWrapper>
             </AdminRouteGuard>
           } 
         />
@@ -966,7 +1195,9 @@ function AppContent() {
           path="media" 
           element={
             <AdminRouteGuard requiredPermission="media.view" moduleName="Media Library" requiredScope="Publicity & Media Desk">
-              <AdminMediaLibrary />
+              <AdminLazyWrapper message="Loading media assets...">
+                <AdminMediaLibrary />
+              </AdminLazyWrapper>
             </AdminRouteGuard>
           } 
         />
@@ -974,7 +1205,9 @@ function AppContent() {
           path="members" 
           element={
             <AdminRouteGuard requiredPermission="members.view" moduleName="Members Directory" requiredScope="Secretariat & Membership Desk">
-              <AdminMembers />
+              <AdminLazyWrapper message="Loading fellowship directory...">
+                <AdminMembers />
+              </AdminLazyWrapper>
             </AdminRouteGuard>
           } 
         />
@@ -982,7 +1215,9 @@ function AppContent() {
           path="events" 
           element={
             <AdminRouteGuard requiredPermission="events.view" moduleName="Events Management" requiredScope="Secretariat & Events Desk">
-              <AdminEvents />
+              <AdminLazyWrapper message="Loading events schedule...">
+                <AdminEvents />
+              </AdminLazyWrapper>
             </AdminRouteGuard>
           } 
         />
@@ -990,14 +1225,18 @@ function AppContent() {
           path="programs" 
           element={
             <AdminRouteGuard requiredPermission="events.view" moduleName="Fellowship Programs Oversight" requiredScope="President & Secretariat">
-              <AdminEvents />
+              <AdminLazyWrapper message="Loading presidential programs...">
+                <AdminEvents />
+              </AdminLazyWrapper>
             </AdminRouteGuard>
           } 
         />
         <Route 
           path="analytics" 
           element={
-            <AdminPresidentAnalytics />
+            <AdminLazyWrapper message="Loading presidential analytics...">
+              <AdminPresidentAnalytics />
+            </AdminLazyWrapper>
           } 
         />
         <Route 
@@ -1012,7 +1251,9 @@ function AppContent() {
           path="system-health" 
           element={
             <AdminRouteGuard requiredPermission="system.health.view" moduleName="System Health & Diagnostics" requiredScope="Technical Oversight">
-              <AdminSystemHealth />
+              <AdminLazyWrapper message="Loading health diagnostics...">
+                <AdminSystemHealth />
+              </AdminLazyWrapper>
             </AdminRouteGuard>
           } 
         />
@@ -1020,7 +1261,9 @@ function AppContent() {
           path="logs" 
           element={
             <AdminRouteGuard requiredPermission="system.logs.view" moduleName="Technical Audit & Server Logs" requiredScope="Technical Oversight">
-              <AdminTechnicalLogs />
+              <AdminLazyWrapper message="Loading audit & system logs...">
+                <AdminTechnicalLogs />
+              </AdminLazyWrapper>
             </AdminRouteGuard>
           } 
         />
@@ -1028,7 +1271,9 @@ function AppContent() {
           path="system-configuration" 
           element={
             <AdminRouteGuard requiredPermission="system.configuration.view" moduleName="Global System Configuration" requiredScope="President & Technical Oversight">
-              <AdminSystemConfiguration />
+              <AdminLazyWrapper message="Loading system settings...">
+                <AdminSystemConfiguration />
+              </AdminLazyWrapper>
             </AdminRouteGuard>
           } 
         />
@@ -1036,7 +1281,9 @@ function AppContent() {
           path="role-assignment" 
           element={
             <AdminRouteGuard requiredPermission="leadership.assign" moduleName="Role Elevation & Secretarial Assignment" requiredScope="President & Secretariat">
-              <AdminRoleAssignmentExecution />
+              <AdminLazyWrapper message="Loading role elevation workspace...">
+                <AdminRoleAssignmentExecution />
+              </AdminLazyWrapper>
             </AdminRouteGuard>
           } 
         />
@@ -1044,11 +1291,20 @@ function AppContent() {
           path="role-assignment/:id" 
           element={
             <AdminRouteGuard requiredPermission="leadership.assign" moduleName="Role Elevation & Secretarial Assignment" requiredScope="President & Secretariat">
-              <AdminRoleAssignmentExecution />
+              <AdminLazyWrapper message="Loading assignment details...">
+                <AdminRoleAssignmentExecution />
+              </AdminLazyWrapper>
             </AdminRouteGuard>
           } 
         />
-        <Route path="settings" element={<AdminSettings />} />
+        <Route 
+          path="settings" 
+          element={
+            <AdminLazyWrapper message="Loading admin preferences...">
+              <AdminSettings />
+            </AdminLazyWrapper>
+          } 
+        />
       </Route>
 
 
