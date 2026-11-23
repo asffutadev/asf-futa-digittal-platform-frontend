@@ -9,3 +9,15 @@ coverage/
 .vercel
 *.zip
 *.tmp
+
+# Playwright E2E test artifacts, reports, temporary files & auth state
+e2e/test-results/
+e2e/reports/
+e2e/.auth/
+playwright/.auth/
+playwright-report/
+test-results/
+.playwright-mcp/
+.ms-playwright/
+*.trace.zip
+*.webm

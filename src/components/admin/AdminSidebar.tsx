@@ -97,7 +97,7 @@ export const PRESIDENT_NAV_ITEMS: NavItem[] = [
     label: 'Analytics / Overview',
     path: '/admin/analytics',
     icon: Activity,
-    requiredPermission: 'always',
+    requiredPermission: 'analytics.view',
     category: 'core'
   }
 ];
@@ -207,7 +207,7 @@ export const ADMIN_NAV_ITEMS: NavItem[] = [
     label: 'Website Copy',
     path: '/admin/website-content',
     icon: Globe,
-    requiredPermission: 'announcements.edit',
+    requiredPermission: 'website.editCopy',
     category: 'core'
   },
   {

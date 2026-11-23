@@ -461,7 +461,7 @@ export const AdminHandover: React.FC = () => {
             {
               step: '1',
               title: 'Upload & Validate',
-              endpoint: 'POST /api/president/handovers',
+              endpoint: 'Upload CSV & validate rows',
               active:
                 !handover ||
                 isHandoverDraft(handover.status) ||
@@ -477,7 +477,7 @@ export const AdminHandover: React.FC = () => {
             {
               step: '2',
               title: 'Review Resolution',
-              endpoint: 'GET /api/president/handovers/:id',
+              endpoint: 'Inspect member & office matches',
               active: isHandoverValidated(handover?.status) && !hasUnresolvedRows,
               done:
                 Boolean(handover) &&
@@ -489,7 +489,7 @@ export const AdminHandover: React.FC = () => {
             {
               step: '3',
               title: 'Approve Handover',
-              endpoint: 'POST /api/president/handovers/:id/approve',
+              endpoint: 'Presidential approval sign-off',
               active: isHandoverValidated(handover?.status) && !hasUnresolvedRows,
               done:
                 Boolean(handover) &&
@@ -499,7 +499,7 @@ export const AdminHandover: React.FC = () => {
             {
               step: '4',
               title: 'Publish Transition',
-              endpoint: 'POST /api/president/handovers/:id/publish',
+              endpoint: 'Activate incoming executive offices',
               active: isHandoverApproved(handover?.status),
               done: isHandoverPublished(handover?.status),
             },
@@ -804,8 +804,7 @@ export const AdminHandover: React.FC = () => {
 
               <div className="pt-2 flex items-center justify-between gap-4">
                 <p className="text-[11px] text-stone-500">
-                  Uploading resolves members and validates offices via{' '}
-                  <code className="font-mono">POST /api/president/handovers</code>. It will{' '}
+                  Uploading validates member and executive office matches with the fellowship directory. It will{' '}
                   <strong>not</strong> publish changes until you explicitly approve and publish.
                 </p>
                 <button
@@ -813,9 +812,10 @@ export const AdminHandover: React.FC = () => {
                   disabled={
                     !isPresidentAuthority ||
                     isUploading ||
+                    isOverRowLimit ||
                     (!selectedFile && !csvRawText.trim())
                   }
-                  className="shrink-0 inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#1C1917] hover:bg-stone-800 disabled:opacity-50 text-white text-xs font-bold uppercase tracking-wider transition-colors"
+                  className="shrink-0 inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#1C1917] hover:bg-stone-800 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold uppercase tracking-wider transition-colors"
                   id="upload-handover-btn"
                 >
                   {isUploading ? (
@@ -845,9 +845,7 @@ export const AdminHandover: React.FC = () => {
               Load Handover by ID
             </h2>
             <p className="text-xs text-stone-500 mb-4">
-              Retrieve an existing handover record from{' '}
-              <code className="font-mono text-stone-700">GET /api/president/handovers/:id</code>{' '}
-              to inspect its status, validation errors, or complete approval and publication.
+              Retrieve an existing handover record by its Handover ID to inspect its status, validation errors, or complete approval and publication.
             </p>
             <div className="flex gap-2">
               <div className="relative flex-1">

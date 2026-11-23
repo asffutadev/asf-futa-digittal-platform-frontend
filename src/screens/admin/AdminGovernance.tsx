@@ -10,9 +10,12 @@ import {
   governanceService,
   GovernanceRequestItem,
   formatGovernanceRequestTypeLabel,
+  formatGovernanceOfficeLabel,
   isGovernanceRequestPending,
   isGovernanceRequestApproved,
   isGovernanceRequestRejected,
+  loadGovernanceMemberNameMap,
+  resolveGovernanceActorName,
 } from '../../services/governance/governance.service';
 import { 
   Scale, 
@@ -28,25 +31,6 @@ import {
   UserCheck
 } from 'lucide-react';
 
-function renderActorDisplay(actor: unknown, fallbackName?: string | null, fallbackEmail?: string | null, fallbackId?: string | null): string {
-  if (typeof actor === 'string' && actor.trim()) return actor.trim();
-  if (actor && typeof actor === 'object') {
-    const obj = actor as Record<string, any>;
-    const name = obj.name || obj.fullName || fallbackName;
-    const email = obj.email || fallbackEmail;
-    const id = obj.id || fallbackId;
-    if (name && email) return `${name} (${email})`;
-    if (name) return String(name);
-    if (email) return String(email);
-    if (id) return String(id);
-  }
-  if (fallbackName && fallbackEmail) return `${fallbackName} (${fallbackEmail})`;
-  if (fallbackName) return fallbackName;
-  if (fallbackEmail) return fallbackEmail;
-  if (fallbackId) return fallbackId;
-  return 'Not specified';
-}
-
 export const AdminGovernance: React.FC = () => {
   const navigate = useNavigate();
   const { activeRole } = useOutletContext<AdminContextType>();
@@ -55,6 +39,7 @@ export const AdminGovernance: React.FC = () => {
   const isPresidentAuthority = activeRole === 'President / Executive';
 
   const [requests, setRequests] = useState<GovernanceRequestItem[]>([]);
+  const [memberNameMap, setMemberNameMap] = useState<Record<string, string>>({});
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'Pending' | 'Approved' | 'Rejected'>('ALL');
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'office_assignment' | 'dashboard_grant' | 'capability_grant'>('ALL');
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -78,6 +63,8 @@ export const AdminGovernance: React.FC = () => {
     try {
       const list = await governanceService.getPresidentRequests();
       setRequests(list);
+      const resolvedMap = await loadGovernanceMemberNameMap(list);
+      setMemberNameMap(resolvedMap);
       // Keep inspected request synced with refreshed state if open
       setSelectedRequest((prev) => {
         if (!prev) return null;
@@ -371,18 +358,27 @@ export const AdminGovernance: React.FC = () => {
               const isApproved = isGovernanceRequestApproved(req.status);
               const isRejected = isGovernanceRequestRejected(req.status);
 
-              const requesterDisplay = renderActorDisplay(
+              const requesterDisplay = resolveGovernanceActorName(
                 req.requester || req.requestedBy,
+                memberNameMap,
                 req.requesterName,
-                req.requesterEmail,
                 req.requesterId
               );
-              const targetDisplay = renderActorDisplay(
+              const targetDisplay = resolveGovernanceActorName(
                 req.targetUser || req.target,
+                memberNameMap,
                 req.targetUserName,
-                req.targetUserEmail,
                 req.targetUserId || req.payload?.userId
               );
+              const rawReviewer = req.reviewedBy || req.approvedBy || req.rejectedBy;
+              const reviewerDisplay = rawReviewer
+                ? resolveGovernanceActorName(rawReviewer, memberNameMap)
+                : isPending
+                ? 'Pending review'
+                : 'Not recorded';
+              const reviewedTimestamp = req.reviewedAt || req.approvedAt || req.rejectedAt;
+              const reviewNotesText = req.reviewNotes || req.rejectionReason || null;
+              const officeLabel = formatGovernanceOfficeLabel(req.payload?.officeId);
 
               return (
                 <div
@@ -412,12 +408,12 @@ export const AdminGovernance: React.FC = () => {
 
                       {req.createdAt && (
                         <span className="text-[11px] text-[#52525B]">
-                          • {new Date(req.createdAt).toLocaleString()}
+                          · Submitted {new Date(req.createdAt).toLocaleString()}
                         </span>
                       )}
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs pt-1">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs pt-1">
                       <div>
                         <span className="text-[#52525B] font-semibold">Requester: </span>
                         <span className="text-[#18181B] font-medium">{requesterDisplay}</span>
@@ -426,16 +422,35 @@ export const AdminGovernance: React.FC = () => {
                         <span className="text-[#52525B] font-semibold">Target Member: </span>
                         <span className="text-[#18181B] font-medium">{targetDisplay}</span>
                       </div>
+                      <div>
+                        <span className="text-[#52525B] font-semibold">Reviewed By: </span>
+                        <span className="text-[#18181B] font-medium">{reviewerDisplay}</span>
+                        {reviewedTimestamp && (
+                          <span className="text-[#52525B] block text-[11px]">
+                            {new Date(reviewedTimestamp).toLocaleString()}
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     {/* Safely display payload details when available */}
                     {req.payload && typeof req.payload === 'object' && Object.keys(req.payload).length > 0 && (
                       <div className="flex flex-wrap items-center gap-2 text-xs bg-[#FAF8F5] px-3 py-2 rounded-xl border border-[#E4E4E7]">
+                        {officeLabel && (
+                          <span className="text-[#52525B]">
+                            <strong className="text-[#18181B]">Office:</strong>{' '}
+                            <span className="font-semibold text-[#5B0617]">{officeLabel}</span>
+                          </span>
+                        )}
                         {Object.entries(req.payload).map(([k, v]) => (
                           <span key={k} className="text-[#52525B]">
                             <strong className="text-[#18181B]">{k}:</strong>{' '}
                             <code className="font-mono text-[11px] text-[#5B0617]">
-                              {typeof v === 'object' ? JSON.stringify(v) : String(v)}
+                              {k === 'userId' && typeof v === 'string'
+                                ? resolveGovernanceActorName(v, memberNameMap)
+                                : typeof v === 'object'
+                                ? JSON.stringify(v)
+                                : String(v)}
                             </code>
                           </span>
                         ))}
@@ -448,9 +463,15 @@ export const AdminGovernance: React.FC = () => {
                       </p>
                     )}
 
-                    {req.rejectionReason && (
-                      <p className="text-xs text-rose-800 bg-rose-50 px-3 py-1.5 rounded-lg border border-rose-200">
-                        <strong>Rejection Reason:</strong> {req.rejectionReason}
+                    {reviewNotesText && (
+                      <p
+                        className={`text-xs px-3 py-1.5 rounded-lg border ${
+                          isRejected
+                            ? 'text-rose-800 bg-rose-50 border-rose-200'
+                            : 'text-[#18181B] bg-[#FAF8F5] border-[#E4E4E7]'
+                        }`}
+                      >
+                        <strong>{isRejected ? 'Review / Rejection Notes:' : 'Review Notes:'}</strong> {reviewNotesText}
                       </p>
                     )}
                   </div>
@@ -459,6 +480,7 @@ export const AdminGovernance: React.FC = () => {
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <button
                       type="button"
+                      id={`inspect-governance-${req.id}`}
                       onClick={() => setSelectedRequest(req)}
                       className="px-3 py-2 rounded-xl border border-[#E4E4E7] bg-white hover:bg-[#FAF8F5] text-xs font-semibold text-[#18181B] flex items-center gap-1.5 cursor-pointer"
                     >
@@ -531,10 +553,10 @@ export const AdminGovernance: React.FC = () => {
               <div className="flex items-start justify-between gap-2">
                 <span className="text-[#52525B]">Requester:</span>
                 <strong className="text-[#18181B] text-right">
-                  {renderActorDisplay(
+                  {resolveGovernanceActorName(
                     selectedRequest.requester || selectedRequest.requestedBy,
+                    memberNameMap,
                     selectedRequest.requesterName,
-                    selectedRequest.requesterEmail,
                     selectedRequest.requesterId
                   )}
                 </strong>
@@ -543,10 +565,10 @@ export const AdminGovernance: React.FC = () => {
               <div className="flex items-start justify-between gap-2">
                 <span className="text-[#52525B]">Target Member:</span>
                 <strong className="text-[#18181B] text-right">
-                  {renderActorDisplay(
+                  {resolveGovernanceActorName(
                     selectedRequest.targetUser || selectedRequest.target,
+                    memberNameMap,
                     selectedRequest.targetUserName,
-                    selectedRequest.targetUserEmail,
                     selectedRequest.targetUserId || selectedRequest.payload?.userId
                   )}
                 </strong>
@@ -559,17 +581,65 @@ export const AdminGovernance: React.FC = () => {
                 </div>
               )}
 
+              <div className="flex items-start justify-between gap-2 pt-2 border-t border-[#E4E4E7]">
+                <span className="text-[#52525B]">Reviewed By:</span>
+                <strong className="text-[#18181B] text-right">
+                  {selectedRequest.reviewedBy || selectedRequest.approvedBy || selectedRequest.rejectedBy
+                    ? resolveGovernanceActorName(
+                        selectedRequest.reviewedBy || selectedRequest.approvedBy || selectedRequest.rejectedBy,
+                        memberNameMap
+                      )
+                    : isGovernanceRequestPending(selectedRequest.status)
+                    ? 'Pending review'
+                    : 'Not recorded'}
+                </strong>
+              </div>
+
+              {(selectedRequest.reviewedAt || selectedRequest.approvedAt || selectedRequest.rejectedAt) && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#52525B]">Reviewed At:</span>
+                  <span className="text-[#18181B]">
+                    {new Date(
+                      String(selectedRequest.reviewedAt || selectedRequest.approvedAt || selectedRequest.rejectedAt)
+                    ).toLocaleString()}
+                  </span>
+                </div>
+              )}
+
+              {selectedRequest.updatedAt && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#52525B]">Updated At:</span>
+                  <span className="text-[#18181B]">{new Date(selectedRequest.updatedAt).toLocaleString()}</span>
+                </div>
+              )}
+
               {selectedRequest.reason && (
                 <div className="pt-2 border-t border-[#E4E4E7]">
-                  <span className="text-[#52525B] block mb-1">Reason / Notes:</span>
+                  <span className="text-[#52525B] block mb-1">Request Reason:</span>
                   <p className="text-[#18181B] font-medium">{selectedRequest.reason}</p>
                 </div>
               )}
 
-              {selectedRequest.rejectionReason && (
+              {(selectedRequest.reviewNotes || selectedRequest.rejectionReason) && (
                 <div className="pt-2 border-t border-[#E4E4E7]">
-                  <span className="text-rose-800 font-bold block mb-1">Rejection Reason:</span>
-                  <p className="text-rose-900">{selectedRequest.rejectionReason}</p>
+                  <span
+                    className={`font-bold block mb-1 ${
+                      isGovernanceRequestRejected(selectedRequest.status) ? 'text-rose-800' : 'text-[#18181B]'
+                    }`}
+                  >
+                    {isGovernanceRequestRejected(selectedRequest.status)
+                      ? 'Review / Rejection Notes:'
+                      : 'Review Notes:'}
+                  </span>
+                  <p
+                    className={
+                      isGovernanceRequestRejected(selectedRequest.status)
+                        ? 'text-rose-900'
+                        : 'text-[#18181B]'
+                    }
+                  >
+                    {selectedRequest.reviewNotes || selectedRequest.rejectionReason}
+                  </p>
                 </div>
               )}
             </div>
@@ -580,11 +650,23 @@ export const AdminGovernance: React.FC = () => {
                   Request Payload Details
                 </h3>
                 <div className="bg-[#FAF8F5] p-3.5 rounded-xl border border-[#E4E4E7] text-xs space-y-1.5">
+                  {formatGovernanceOfficeLabel(selectedRequest.payload?.officeId) && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[#52525B]">Resolved Office:</span>
+                      <span className="font-semibold text-[#5B0617]">
+                        {formatGovernanceOfficeLabel(selectedRequest.payload?.officeId)}
+                      </span>
+                    </div>
+                  )}
                   {Object.entries(selectedRequest.payload).map(([k, v]) => (
                     <div key={k} className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-[#52525B]">{k}:</span>
                       <code className="font-mono text-[11px] text-[#5B0617]">
-                        {typeof v === 'object' ? JSON.stringify(v) : String(v)}
+                        {k === 'userId' && typeof v === 'string'
+                          ? resolveGovernanceActorName(v, memberNameMap)
+                          : typeof v === 'object'
+                          ? JSON.stringify(v)
+                          : String(v)}
                       </code>
                     </div>
                   ))}

@@ -56,6 +56,7 @@ export const ALL_PERMISSION_KEYS: PermissionKey[] = [
   'fs.materials.manage',
   'leadership.view',
   'leadership.manage',
+  'leadership.assign',
   'handover.view',
   'handover.manage',
   'governance.view',
@@ -67,7 +68,12 @@ export const ALL_PERMISSION_KEYS: PermissionKey[] = [
   'system.configuration.edit',
   'system.academicSessions.manage',
   'system.technicalAdmin',
-  'system.dataBackup'
+  'system.dataBackup',
+  'website.view',
+  'website.editCopy',
+  'website.manageSections',
+  'website.publish',
+  'analytics.view'
 ];
 
 export const OFFICES_REGISTRY: OfficeDefinition[] = [
@@ -103,23 +109,12 @@ export const OFFICES_REGISTRY: OfficeDefinition[] = [
       'bibleStudy.import',
       'bibleStudy.publish',
       'bibleStudy.manageGroups',
-      'leadership.view',
-      'leadership.manage',
       'handover.view',
       'handover.manage',
       'governance.view',
       'governance.review',
       'governance.approve',
-      'system.health.view',
-      'system.logs.view',
-      'system.configuration.view',
-      'system.configuration.edit',
-      'system.academicSessions.manage',
-      'system.dataBackup',
-      'website.view',
-      'website.editCopy',
-      'website.manageSections',
-      'website.publish'
+      'analytics.view'
     ]
   },
   {
@@ -382,7 +377,7 @@ export const ROLE_PERMISSIONS_MATRIX: Record<AdminRole, RolePermissions> = {
     canManageAnnouncements: true,
     canManageEvents: true,
     canManageMembers: true,
-    canAccessSettings: true,
+    canAccessSettings: false,
   },
   'VP / FS Coordinator': {
     role: 'VP / FS Coordinator',
@@ -415,7 +410,7 @@ export const ROLE_PERMISSIONS_MATRIX: Record<AdminRole, RolePermissions> = {
     canManageAnnouncements: true,
     canManageEvents: true,
     canManageMembers: false,
-    canAccessSettings: true,
+    canAccessSettings: false,
   },
   'General Secretary': {
     role: 'General Secretary',

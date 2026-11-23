@@ -46,10 +46,12 @@ export type FSAdmissionStatusFilter = 'ALL' | 'Pending' | 'Approved' | 'Rejected
 
 /**
  * Review FS Admission payload for PATCH /api/fs/admissions/admin/:id/review
- * Supports { status: 'Approved' | 'Rejected', classId?: string, reviewNotes?: string }
+ * Supports { action: 'approve' | 'reject', classId?: string, reviewNotes?: string }
  */
+export type FSAdmissionReviewAction = 'approve' | 'reject';
+
 export interface ReviewFSAdmissionPayload {
-  status: 'Approved' | 'Rejected';
+  action: FSAdmissionReviewAction;
   classId?: string;
   reviewNotes?: string;
 }
@@ -98,30 +100,13 @@ export interface FSStudentWithdrawResult {
   withdrawnAt?: string;
 }
 
+import { CANONICAL_SUBGROUPS, CanonicalSubgroup } from '../config/subgroups.config';
+
 export type FSSemester = 'First' | 'Second';
 
-export type FellowshipSubgroup =
-  | 'Bible Study'
-  | 'Prayer'
-  | 'Drama'
-  | 'Organizing'
-  | 'Choir'
-  | 'Church Mission'
-  | 'Academic'
-  | 'Evangelism/Follow-up'
-  | 'Publicity';
+export type FellowshipSubgroup = CanonicalSubgroup;
 
-export const CANONICAL_FELLOWSHIP_SUBGROUPS: FellowshipSubgroup[] = [
-  'Bible Study',
-  'Prayer',
-  'Drama',
-  'Organizing',
-  'Choir',
-  'Church Mission',
-  'Academic',
-  'Evangelism/Follow-up',
-  'Publicity',
-];
+export const CANONICAL_FELLOWSHIP_SUBGROUPS: FellowshipSubgroup[] = [...CANONICAL_SUBGROUPS];
 
 /**
  * Fellowship School Class item from GET /api/fs/classes, POST /api/fs/classes, PUT /api/fs/classes/:id

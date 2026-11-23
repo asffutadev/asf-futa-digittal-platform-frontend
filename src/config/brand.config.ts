@@ -23,5 +23,5 @@ export const BRAND_CONFIG = {
    * Path to official ASF logo asset.
    * When an official asset file is placed in /public or hosted via CDN, configure here:
    */
-  officialLogoUrl: undefined as string | undefined,
+  officialLogoUrl: '/brand/asf-crest.png' as string | undefined,
 };

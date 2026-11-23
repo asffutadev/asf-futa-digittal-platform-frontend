@@ -4,12 +4,13 @@
  */
 
 import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import Logo from '../components/Logo';
 import { Mail, ArrowLeft, ChevronRight, Lock, HelpCircle } from 'lucide-react';
 import Input from '../components/common/Input';
 import { authService } from '../services/auth/auth.service';
 import { UserProfile } from '../types';
+import { resolveSafePostAuthPath } from '../utils/security';
 
 interface SignInProps {
   onLoginSuccess?: (user: UserProfile) => void;
@@ -17,6 +18,9 @@ interface SignInProps {
 
 export default function SignIn({ onLoginSuccess }: SignInProps) {
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const resolvePostLoginPath = (): string => resolveSafePostAuthPath(location.state);
 
   // Mode: 'password' (primary) | 'magic-link' (secondary)
   const [authMode, setAuthMode] = useState<'password' | 'magic-link'>('password');
@@ -64,7 +68,7 @@ export default function SignIn({ onLoginSuccess }: SignInProps) {
           if (onLoginSuccess) {
             onLoginSuccess(res.user);
           }
-          navigate('/home');
+          navigate(resolvePostLoginPath(), { replace: true });
         }
       } catch (err: any) {
         if (err.statusCode === 429 || err.code === 'TOO_MANY_REQUESTS') {

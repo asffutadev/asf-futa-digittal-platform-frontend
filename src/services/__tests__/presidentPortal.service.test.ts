@@ -8,17 +8,28 @@ import { apiClient } from '../api/client';
 import {
   presidentService,
   CANONICAL_EXECUTIVE_OFFICES,
+  CANONICAL_EXECUTIVE_OFFICE_OPTIONS,
   CANONICAL_SUBGROUPS,
   formatExecutiveOffices,
   normalizeDistribution,
+  extractOfficeFilterOptions,
+  extractSubgroupFilterOptions,
+  resolveCanonicalSubgroupFilterValue,
+  normalizeSubgroupFilterParam,
+  partitionAnalyticsSubgroups,
+  summarizeRosterStanding,
 } from '../president/president.service';
 import {
   governanceService,
   formatGovernanceRequestTypeLabel,
+  formatGovernanceOfficeLabel,
+  resolveGovernanceActorName,
+  loadGovernanceMemberNameMap,
   isGovernanceRequestPending,
   isGovernanceRequestApproved,
   isGovernanceRequestRejected,
 } from '../governance/governance.service';
+import { eventsService } from '../events/events.service';
 import {
   handoverService,
   HANDOVER_CSV_HEADERS,
@@ -37,6 +48,7 @@ import {
 } from '../handover/handover.service';
 import { PRESIDENT_NAV_ITEMS } from '../../components/admin/AdminSidebar';
 import { normalizeAdminRole, resolveUserAdminRoles } from '../../types/adminTypes';
+import { computeEffectivePermissions } from '../../data/adminData';
 import { authService } from '../auth/auth.service';
 import { APP_CONFIG } from '../../config/app.config';
 
@@ -173,6 +185,35 @@ describe('President Portal Services & Role Boundaries', () => {
         label: 'President',
         count: 1,
       });
+    });
+
+    it('normalizes live backend { value, count } and { value: null, count } arrays without mislabeling as Unspecified and preserves { label, value: number } fallback', () => {
+      const liveLevels = [
+        { value: '100 Level', count: 14 },
+        { value: '400 Level', count: 71 },
+        { value: 'Alumni', count: 310 },
+      ];
+      expect(normalizeDistribution(liveLevels)).toEqual([
+        { label: '100 Level', count: 14 },
+        { label: '400 Level', count: 71 },
+        { label: 'Alumni', count: 310 },
+      ]);
+
+      const liveSubgroups = [
+        { value: 'Bible Study', count: 256 },
+        { value: 'Church mission', count: 1 },
+        { value: null, count: 916 },
+      ];
+      expect(normalizeDistribution(liveSubgroups)).toEqual([
+        { label: 'Bible Study', count: 256 },
+        { label: 'Church mission', count: 1 },
+        { label: 'Unassigned', count: 916 },
+      ]);
+
+      // Preserves legacy { label, value: number } input shape by extracting numeric value into count
+      expect(normalizeDistribution([{ label: 'Prayer', value: 18 }])).toEqual([
+        { label: 'Prayer', count: 18 },
+      ]);
     });
   });
 
@@ -670,6 +711,232 @@ describe('President Portal Services & Role Boundaries', () => {
       expect(techHeadOnly.capabilities).toEqual(['technical_head']);
       expect(techHeadOnly.role).toBe('Member');
       expect(resolveUserAdminRoles(techHeadOnly)).toEqual([]);
+    });
+
+    it('enforces President effective permission boundaries (analytics.view yes; technical & website copy permissions denied) and restricts analytics.view from VP, Publicity, and Tech Admin', () => {
+      const presPerms = computeEffectivePermissions('President / Executive');
+      const vpPerms = computeEffectivePermissions('VP / FS Coordinator');
+      const pubPerms = computeEffectivePermissions('Publicity Coordinator');
+      const techPerms = computeEffectivePermissions('Technical Administrator');
+
+      expect(presPerms['analytics.view']).toBe(true);
+      expect(presPerms['system.health.view']).toBe(false);
+      expect(presPerms['system.logs.view']).toBe(false);
+      expect(presPerms['system.configuration.view']).toBe(false);
+      expect(presPerms['system.dataBackup']).toBe(false);
+      expect(presPerms['website.view']).toBe(false);
+      expect(presPerms['website.editCopy']).toBe(false);
+      expect(presPerms['website.publish']).toBe(false);
+
+      expect(vpPerms['analytics.view']).toBe(false);
+      expect(pubPerms['analytics.view']).toBe(false);
+      expect(pubPerms['website.editCopy']).toBe(true);
+      expect(pubPerms['website.publish']).toBe(true);
+      expect(techPerms['analytics.view']).toBe(false);
+      expect(techPerms['system.health.view']).toBe(true);
+    });
+  });
+
+  describe('Phase 7B.1.1 Remediation Service Helpers & Pagination', () => {
+    it('maps canonical executive offices to backend ID slugs and deduplicates live subgroup casing', () => {
+      expect(CANONICAL_EXECUTIVE_OFFICE_OPTIONS).toHaveLength(23);
+      const officeOptions = extractOfficeFilterOptions([
+        { id: 'president', name: 'President', count: 1 },
+        { id: 'publicity-coordinator', name: 'Public Relation Officer (PRO)/Publicity Coordinator', count: 1 },
+        { id: 'custom-advisor', name: 'Alumni Advisor', count: 1 },
+      ]);
+      expect(officeOptions.find((o) => o.name === 'President')?.id).toBe('president');
+      expect(
+        officeOptions.find((o) => o.name === 'Public Relation Officer (PRO)/Publicity Coordinator')?.id
+      ).toBe('publicity-coordinator');
+      expect(officeOptions.find((o) => o.id === 'custom-advisor')?.name).toBe('Alumni Advisor');
+
+      const subgroupOptions = extractSubgroupFilterOptions([
+        { value: 'Church mission', count: 1 },
+        { value: 'Bible Study', count: 256 },
+        { value: 'Technical Team', count: 4 },
+        { value: null, count: 916 },
+      ]);
+      expect(subgroupOptions).toHaveLength(9);
+      const churchMissionEntries = subgroupOptions.filter(
+        (s) => s.label.toLowerCase() === 'church mission'
+      );
+      expect(churchMissionEntries).toHaveLength(1);
+      expect(churchMissionEntries[0]).toEqual({
+        value: 'Church Mission',
+        label: 'Church Mission',
+      });
+      const optionValues = subgroupOptions.map((s) => s.value as string);
+      expect(optionValues).not.toContain('Church mission');
+      expect(subgroupOptions.some((s) => s.label.toLowerCase() === 'unassigned')).toBe(false);
+      expect(optionValues).not.toContain('Technical Team');
+
+      // Explicit case mapping vs non-fuzzy unmapped legacy preservation
+      expect(resolveCanonicalSubgroupFilterValue('Church mission')).toBe('Church Mission');
+      expect(resolveCanonicalSubgroupFilterValue('  evangelism/follow-up  ')).toBe(
+        'Evangelism/Follow-up'
+      );
+      expect(resolveCanonicalSubgroupFilterValue('Technical Team')).toBeNull();
+      expect(normalizeSubgroupFilterParam('Church mission')).toBe('Church Mission');
+
+      const partition = partitionAnalyticsSubgroups([
+        { label: 'Church mission', count: 1 },
+        { label: 'Bible Study', count: 256 },
+        { label: 'Technical Team', count: 4 },
+        { label: 'Unassigned', count: 916 },
+      ]);
+      expect(partition.canonicalCounts['Church Mission']).toBe(1);
+      expect(partition.canonicalCounts['Bible Study']).toBe(256);
+      expect(partition.capitalizationMismatches).toEqual([
+        { analyticsValue: 'Church mission', canonicalValue: 'Church Mission', count: 1 },
+      ]);
+      expect(partition.unmappedLegacy).toEqual([{ analyticsValue: 'Technical Team', count: 4 }]);
+      expect(partition.unassignedCount).toBe(916);
+    });
+
+    it('regression guard: normalizes "Church mission" to "Church Mission" in getRoster and getAnalytics filter requests', async () => {
+      const getSpy = vi
+        .spyOn(apiClient, 'get')
+        .mockResolvedValueOnce({ status: 'success', data: [], meta: { total: 1, page: 1, limit: 15 } } as any)
+        .mockResolvedValueOnce({
+          status: 'success',
+          data: {
+            totalMembers: 1,
+            eventCount: 0,
+            subgroupDistribution: {},
+            academicLevelDistribution: {},
+            officeDistribution: {},
+          },
+        } as any);
+
+      await presidentService.getRoster({ page: 1, limit: 15, subgroup: 'Church mission' });
+      expect(getSpy).toHaveBeenNthCalledWith(
+        1,
+        '/president/roster?page=1&limit=15&subgroup=Church+Mission'
+      );
+      expect(getSpy.mock.calls[0][0]).not.toContain('Church+mission');
+
+      await presidentService.getAnalytics({ subgroup: 'Church mission' });
+      expect(getSpy).toHaveBeenNthCalledWith(
+        2,
+        '/president/analytics?subgroup=Church+Mission'
+      );
+      expect(getSpy.mock.calls[1][0]).not.toContain('Church+mission');
+    });
+
+    it('computes unified Membership Standing summary consistently for Dashboard and Analytics', () => {
+      const sample: any[] = [
+        ...Array.from({ length: 58 }, (_, i) => ({
+          id: `m-${i}`,
+          name: `Active Member ${i}`,
+          department: 'Computer Science',
+          academicLevel: '300 Level',
+          membershipStatus: 'Active',
+          subgroup: 'Bible Study',
+          executiveOffices: [],
+        })),
+        ...Array.from({ length: 42 }, (_, i) => ({
+          id: `a-${i}`,
+          name: `Alumni Member ${i}`,
+          department: 'Electrical Engineering',
+          academicLevel: 'Alumni',
+          membershipStatus: 'Alumni',
+          subgroup: null,
+          executiveOffices: [],
+        })),
+      ];
+
+      const summary = summarizeRosterStanding(sample, 1344);
+      expect(summary.activeCount).toBe(58);
+      expect(summary.sampleSize).toBe(100);
+      expect(summary.totalMembers).toBe(1344);
+      expect(summary.breakdownText).toBe('58 Active · 42 Alumni');
+      expect(summary.scopeLabel).toBe('Active standing in 100-member sample (of 1344 total)');
+    });
+
+    it('resolves governance UUIDs safely without leaking raw UUIDs or member emails, and preserves reviewNotes', async () => {
+      const targetUuid = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+      const unmappedUuid = '11111111-2222-3333-4444-555555555555';
+
+      expect(resolveGovernanceActorName(targetUuid, { [targetUuid]: 'John Adeyemi' })).toBe(
+        'John Adeyemi'
+      );
+      expect(resolveGovernanceActorName(unmappedUuid, {})).toBe('User identity unavailable');
+      expect(
+        resolveGovernanceActorName(
+          { id: targetUuid, email: 'secret@example.com' },
+          { [targetUuid]: 'John Adeyemi' }
+        )
+      ).toBe('John Adeyemi');
+      expect(formatGovernanceOfficeLabel('publicity-coordinator')).toBe(
+        'Public Relation Officer (PRO)/Publicity Coordinator'
+      );
+
+      vi.spyOn(apiClient, 'get')
+        .mockResolvedValueOnce({
+          status: 'success',
+          data: [
+            {
+              id: 'gov-review-1',
+              requestType: 'office_assignment',
+              status: 'Approved',
+              requestedBy: targetUuid,
+              reviewedBy: unmappedUuid,
+              reviewedAt: '2026-10-01T12:00:00Z',
+              reviewNotes: 'Approved after executive quorum verification.',
+              payload: { userId: targetUuid, officeId: 'librarian' },
+            },
+          ],
+        } as any)
+        .mockResolvedValueOnce({
+          status: 'success',
+          data: [
+            {
+              id: targetUuid,
+              name: 'John Adeyemi',
+              department: 'Physics',
+              academicLevel: '400 Level',
+              membershipStatus: 'Active',
+              subgroup: 'Academic',
+              executiveOffices: [],
+            },
+          ],
+          meta: { total: 1, page: 1, limit: 100 },
+        } as any);
+
+      const requests = await governanceService.getPresidentRequests();
+      expect(requests[0].reviewNotes).toBe('Approved after executive quorum verification.');
+      const nameMap = await loadGovernanceMemberNameMap(requests);
+      expect(nameMap[targetUuid]).toBe('John Adeyemi');
+      expect(resolveGovernanceActorName(requests[0].requestedBy, nameMap)).toBe('John Adeyemi');
+      expect(resolveGovernanceActorName(requests[0].reviewedBy, nameMap)).toBe(
+        'User identity unavailable'
+      );
+    });
+
+    it('fetches paginated events via eventsService.getEventsPaginated with authoritative meta total', async () => {
+      const page1Items = Array.from({ length: 20 }, (_, idx) => ({
+        id: `evt-${idx + 1}`,
+        title: `Program ${idx + 1}`,
+        category: 'Fellowship',
+        status: 'Active',
+        startTime: '2026-11-25T17:00:00Z',
+        location: 'Fellowship Sanctuary',
+        mode: 'In-Person',
+      }));
+
+      const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValueOnce({
+        status: 'success',
+        data: page1Items,
+        meta: { total: 30, page: 1, limit: 20 },
+      } as any);
+
+      const res = await eventsService.getEventsPaginated({ filter: 'upcoming', page: 1, limit: 20 });
+      expect(getSpy).toHaveBeenCalledWith('/events?filter=upcoming&page=1&limit=20');
+      expect(res.data).toHaveLength(20);
+      expect(res.total).toBe(30);
+      expect(res.page).toBe(1);
+      expect(res.limit).toBe(20);
     });
   });
 });

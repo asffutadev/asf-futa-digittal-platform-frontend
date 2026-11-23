@@ -10,9 +10,12 @@ import {
   governanceService,
   GovernanceRequestItem,
   formatGovernanceRequestTypeLabel,
+  formatGovernanceOfficeLabel,
   isGovernanceRequestPending,
   isGovernanceRequestApproved,
   isGovernanceRequestRejected,
+  loadGovernanceMemberNameMap,
+  resolveGovernanceActorName,
 } from '../../services/governance/governance.service';
 import { 
   ArrowLeft, 
@@ -32,6 +35,7 @@ export const AdminGovernanceDetail: React.FC = () => {
   const isPresidentAuthority = activeRole === 'President / Executive';
 
   const [request, setRequest] = useState<GovernanceRequestItem | null>(null);
+  const [memberNameMap, setMemberNameMap] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
@@ -47,7 +51,10 @@ export const AdminGovernanceDetail: React.FC = () => {
       const list = await governanceService.getPresidentRequests();
       const found = list.find((r) => r.id === requestId) || null;
       setRequest(found);
-      if (!found) {
+      if (found) {
+        const resolvedMap = await loadGovernanceMemberNameMap([found]);
+        setMemberNameMap(resolvedMap);
+      } else {
         setErrorMsg('Requested governance record was not found.');
       }
     } catch (err: any) {
@@ -181,13 +188,117 @@ export const AdminGovernanceDetail: React.FC = () => {
           </p>
         </div>
 
+        {/* Complete Audit Trail */}
+        <div className="bg-[#FAF8F5] p-4 rounded-xl border border-[#E4E4E7] space-y-2.5 text-xs" id="governance-detail-audit-trail">
+          <span className="font-bold text-[#52525B] uppercase tracking-wider block">Governance Audit Trail</span>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            <div>
+              <span className="text-[#52525B] block">Requester</span>
+              <strong className="text-[#18181B]">
+                {resolveGovernanceActorName(
+                  request.requester || request.requestedBy,
+                  memberNameMap,
+                  request.requesterName,
+                  request.requesterId
+                )}
+              </strong>
+            </div>
+
+            <div>
+              <span className="text-[#52525B] block">Target Member</span>
+              <strong className="text-[#18181B]">
+                {resolveGovernanceActorName(
+                  request.targetUser || request.target,
+                  memberNameMap,
+                  request.targetUserName,
+                  request.targetUserId || request.payload?.userId
+                )}
+              </strong>
+            </div>
+
+            <div>
+              <span className="text-[#52525B] block">Submitted At</span>
+              <span className="text-[#18181B] font-medium">
+                {request.createdAt ? new Date(request.createdAt).toLocaleString() : 'Not recorded'}
+              </span>
+            </div>
+
+            <div>
+              <span className="text-[#52525B] block">Reviewed By</span>
+              <strong className="text-[#18181B]">
+                {request.reviewedBy || request.approvedBy || request.rejectedBy
+                  ? resolveGovernanceActorName(
+                      request.reviewedBy || request.approvedBy || request.rejectedBy,
+                      memberNameMap
+                    )
+                  : isPending
+                  ? 'Pending review'
+                  : 'Not recorded'}
+              </strong>
+            </div>
+
+            <div>
+              <span className="text-[#52525B] block">Reviewed At</span>
+              <span className="text-[#18181B] font-medium">
+                {request.reviewedAt || request.approvedAt || request.rejectedAt
+                  ? new Date(String(request.reviewedAt || request.approvedAt || request.rejectedAt)).toLocaleString()
+                  : isPending
+                  ? 'Pending'
+                  : 'Not recorded'}
+              </span>
+            </div>
+
+            {request.updatedAt && (
+              <div>
+                <span className="text-[#52525B] block">Last Updated</span>
+                <span className="text-[#18181B] font-medium">
+                  {new Date(request.updatedAt).toLocaleString()}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {request.reason && (
+            <div className="pt-2 border-t border-[#E4E4E7]">
+              <span className="text-[#52525B] block mb-0.5">Request Reason</span>
+              <p className="text-[#18181B] font-medium">{request.reason}</p>
+            </div>
+          )}
+
+          {(request.reviewNotes || request.rejectionReason) && (
+            <div className="pt-2 border-t border-[#E4E4E7]">
+              <span className={`font-bold block mb-0.5 ${isRejected ? 'text-rose-800' : 'text-[#18181B]'}`}>
+                {isRejected ? 'Review / Rejection Notes' : 'Review Notes'}
+              </span>
+              <p className={isRejected ? 'text-rose-900' : 'text-[#18181B]'}>
+                {request.reviewNotes || request.rejectionReason}
+              </p>
+            </div>
+          )}
+        </div>
+
         {request.payload && typeof request.payload === 'object' && (
           <div className="bg-[#FAF8F5] p-4 rounded-xl border border-[#E4E4E7] space-y-2 text-xs">
             <span className="font-bold text-[#52525B] uppercase tracking-wider block">Request Payload</span>
+            {formatGovernanceOfficeLabel(request.payload?.officeId) && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#52525B]">Resolved Office:</span>
+                <span className="font-semibold text-[#5B0617]">
+                  {formatGovernanceOfficeLabel(request.payload?.officeId)}
+                </span>
+              </div>
+            )}
             {Object.entries(request.payload).map(([k, v]) => (
               <div key={k} className="flex items-center justify-between gap-2">
                 <span className="text-[#52525B]">{k}:</span>
-                <code className="font-mono text-[#5B0617]">{typeof v === 'object' ? JSON.stringify(v) : String(v)}</code>
+                <code className="font-mono text-[#5B0617]">
+                  {k === 'userId' && typeof v === 'string'
+                    ? resolveGovernanceActorName(v, memberNameMap)
+                    : typeof v === 'object'
+                    ? JSON.stringify(v)
+                    : String(v)}
+                </code>
               </div>
             ))}
           </div>

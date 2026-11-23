@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import NavigationDrawer, { isDrawerRouteActive } from '../NavigationDrawer';
@@ -237,8 +237,8 @@ describe('NavigationDrawer accessibility, touch targets, and focus management', 
     expect(adminBtn?.className).toContain('min-h-[44px]');
   });
 
-  it('supports the full logout confirmation sequence with accessible touch targets', () => {
-    const handleLogout = vi.fn();
+  it('supports the full logout confirmation sequence with accessible touch targets', async () => {
+    const handleLogout = vi.fn().mockResolvedValue(undefined);
     const handleClose = vi.fn();
 
     render(
@@ -275,9 +275,136 @@ describe('NavigationDrawer accessibility, touch targets, and focus management', 
     // Confirm sequence
     fireEvent.click(document.getElementById('drawer-logout-trigger')!);
     fireEvent.click(document.getElementById('drawer-logout-confirm')!);
+    await waitFor(() => {
+      expect(handleLogout).toHaveBeenCalledTimes(1);
+      expect(handleClose).toHaveBeenCalledTimes(1);
+      expect(mockNavigate).toHaveBeenCalledWith('/');
+    });
+  });
+
+  it('awaits pending logout response before closing or navigating and prevents duplicate submissions', async () => {
+    let resolveLogout!: () => void;
+    const handleLogout = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveLogout = resolve;
+        })
+    );
+    const handleClose = vi.fn();
+
+    render(
+      <MemoryRouter initialEntries={['/home']}>
+        <NavigationDrawer
+          isOpen={true}
+          onClose={handleClose}
+          currentUser={mockMemberUser}
+          onLogout={handleLogout}
+        />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(document.getElementById('drawer-logout-trigger')!);
+    const confirmBtn = document.getElementById('drawer-logout-confirm') as HTMLButtonElement;
+    const cancelBtn = document.getElementById('drawer-logout-cancel') as HTMLButtonElement;
+
+    fireEvent.click(confirmBtn);
     expect(handleLogout).toHaveBeenCalledTimes(1);
-    expect(handleClose).toHaveBeenCalledTimes(1);
-    expect(mockNavigate).toHaveBeenCalledWith('/');
+    expect(confirmBtn).toBeDisabled();
+    expect(cancelBtn).toBeDisabled();
+    expect(confirmBtn).toHaveTextContent('Signing Out...');
+
+    // Navigation and drawer closure must wait for backend completion
+    expect(handleClose).not.toHaveBeenCalled();
+    expect(mockNavigate).not.toHaveBeenCalled();
+
+    // Duplicate click and Escape / backdrop close are ignored while in flight
+    fireEvent.click(confirmBtn);
+    fireEvent.click(document.getElementById('drawer-backdrop')!);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(handleLogout).toHaveBeenCalledTimes(1);
+    expect(handleClose).not.toHaveBeenCalled();
+
+    resolveLogout();
+
+    await waitFor(() => {
+      expect(handleClose).toHaveBeenCalledTimes(1);
+      expect(mockNavigate).toHaveBeenCalledWith('/');
+    });
+  });
+
+  it('displays error feedback, preserves open drawer, and allows retry when logout fails', async () => {
+    const handleLogout = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Server failed to invalidate session.'))
+      .mockResolvedValueOnce(undefined);
+    const handleClose = vi.fn();
+
+    render(
+      <MemoryRouter initialEntries={['/home']}>
+        <NavigationDrawer
+          isOpen={true}
+          onClose={handleClose}
+          currentUser={mockMemberUser}
+          onLogout={handleLogout}
+        />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(document.getElementById('drawer-logout-trigger')!);
+    fireEvent.click(document.getElementById('drawer-logout-confirm')!);
+
+    await waitFor(() => {
+      const alert = document.getElementById('drawer-logout-error');
+      expect(alert).toBeInTheDocument();
+      expect(alert).toHaveTextContent('Server failed to invalidate session.');
+    });
+
+    expect(handleClose).not.toHaveBeenCalled();
+    expect(mockNavigate).not.toHaveBeenCalled();
+
+    const retryBtn = document.getElementById('drawer-logout-confirm') as HTMLButtonElement;
+    expect(retryBtn).not.toBeDisabled();
+    expect(retryBtn).toHaveTextContent('Retry Sign Out');
+
+    fireEvent.click(retryBtn);
+
+    await waitFor(() => {
+      expect(handleLogout).toHaveBeenCalledTimes(2);
+      expect(handleClose).toHaveBeenCalledTimes(1);
+      expect(mockNavigate).toHaveBeenCalledWith('/');
+    });
+  });
+
+  it('does not navigate or throw if unmounted while logout is still pending', async () => {
+    let resolveLogout!: () => void;
+    const handleLogout = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveLogout = resolve;
+        })
+    );
+    const handleClose = vi.fn();
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/home']}>
+        <NavigationDrawer
+          isOpen={true}
+          onClose={handleClose}
+          currentUser={mockMemberUser}
+          onLogout={handleLogout}
+        />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(document.getElementById('drawer-logout-trigger')!);
+    fireEvent.click(document.getElementById('drawer-logout-confirm')!);
+
+    unmount();
+    resolveLogout();
+    await Promise.resolve();
+
+    expect(handleClose).not.toHaveBeenCalled();
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
 
   describe('isDrawerRouteActive helper unit tests', () => {

@@ -37,7 +37,7 @@ export const MEDIA_CONFIG = {
     worship: 'https://images.unsplash.com/photo-1510561195210-915995574045?auto=format&fit=crop&w=1200&q=80',
     userAvatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80',
     announcementBanner: 'https://images.unsplash.com/photo-1455390582262-044cdead277a?auto=format&fit=crop&w=1000&q=80',
-    logoSeal: '/logo.png',
+    logoSeal: '/brand/asf-crest.png',
   },
 
   /**

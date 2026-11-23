@@ -15,7 +15,9 @@ import {
   X, 
   AlertCircle,
   Clock,
-  Edit2
+  Edit2,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 import { EventItem, EventCategory, EventMode } from '../../types/event';
 import { eventsService } from '../../services/events/events.service';
@@ -58,6 +60,10 @@ export const AdminEvents: React.FC = () => {
   );
 
   const [events, setEvents] = useState<EventItem[]>([]);
+  const [totalEvents, setTotalEvents] = useState<number>(0);
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const pageSize = 20;
+  const totalPages = Math.max(1, Math.ceil(totalEvents / pageSize));
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeFilter, setActiveFilter] = useState<'all' | 'upcoming' | 'past'>('upcoming');
@@ -82,25 +88,30 @@ export const AdminEvents: React.FC = () => {
   const [imageUrl, setImageUrl] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const loadEvents = async (filter: 'all' | 'upcoming' | 'past' = activeFilter) => {
+  const loadEvents = async (filter: 'all' | 'upcoming' | 'past' = activeFilter, pageToLoad: number = currentPage) => {
     setIsLoading(true);
     setError(null);
     setActionError(null);
     try {
-      const data = await eventsService.getEvents(
-        filter === 'all' ? {} : { filter }
-      );
-      setEvents(data);
+      const result = await eventsService.getEventsPaginated({
+        filter: filter === 'all' ? undefined : filter,
+        page: pageToLoad,
+        limit: pageSize,
+      });
+      setEvents(result.data);
+      setTotalEvents(result.total);
     } catch (err: any) {
       setError(err?.message || 'Failed to load events.');
+      setEvents([]);
+      setTotalEvents(0);
     } finally {
       setIsLoading(false);
     }
   };
 
   useEffect(() => {
-    loadEvents(activeFilter);
-  }, [activeFilter]);
+    loadEvents(activeFilter, currentPage);
+  }, [activeFilter, currentPage]);
 
   const resetForm = () => {
     setTitle('');
@@ -228,8 +239,8 @@ export const AdminEvents: React.FC = () => {
             <h1 className="text-xl sm:text-2xl font-serif font-bold text-[#18181B] tracking-tight">
               {isPresident ? 'Fellowship Programs & Schedule' : 'Events & Semester Schedule'}
             </h1>
-            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-[#5B0617]/10 text-[#5B0617]">
-              {events.length} {isPresident ? 'Programs' : 'Gatherings'}
+            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-[#5B0617]/10 text-[#5B0617]" id="admin-events-total-badge">
+              {totalEvents} {isPresident ? 'Programs' : 'Gatherings'}
             </span>
           </div>
           <p className="text-xs text-[#52525B] mt-1">
@@ -241,7 +252,7 @@ export const AdminEvents: React.FC = () => {
 
         <div className="flex items-center gap-2">
           <button
-            onClick={() => loadEvents(activeFilter)}
+            onClick={() => loadEvents(activeFilter, currentPage)}
             disabled={isLoading}
             className="p-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-[#52525B] transition-colors"
             title="Refresh Programs"
@@ -283,10 +294,13 @@ export const AdminEvents: React.FC = () => {
       )}
 
       {/* Filtering Horizon Bar */}
-      <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#E4E4E7] pb-3">
         <div className="flex items-center gap-2">
           <button
-            onClick={() => setActiveFilter('upcoming')}
+            onClick={() => {
+              setActiveFilter('upcoming');
+              setCurrentPage(1);
+            }}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
               activeFilter === 'upcoming' 
                 ? 'bg-[#5B0617] text-white' 
@@ -296,7 +310,10 @@ export const AdminEvents: React.FC = () => {
             {isPresident ? 'Upcoming Programs' : 'Upcoming Gatherings'}
           </button>
           <button
-            onClick={() => setActiveFilter('past')}
+            onClick={() => {
+              setActiveFilter('past');
+              setCurrentPage(1);
+            }}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
               activeFilter === 'past' 
                 ? 'bg-[#5B0617] text-white' 
@@ -306,7 +323,10 @@ export const AdminEvents: React.FC = () => {
             {isPresident ? 'Past Programs' : 'Past Gatherings'}
           </button>
           <button
-            onClick={() => setActiveFilter('all')}
+            onClick={() => {
+              setActiveFilter('all');
+              setCurrentPage(1);
+            }}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
               activeFilter === 'all' 
                 ? 'bg-[#5B0617] text-white' 
@@ -318,7 +338,9 @@ export const AdminEvents: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 text-[11px] text-[#52525B]">
-          <span>{events.length} {isPresident ? 'programs recorded' : 'records in horizon'}</span>
+          <span id="admin-events-count-summary">
+            Showing {events.length} of {totalEvents} {activeFilter === 'all' ? 'total' : activeFilter} {isPresident ? 'programs' : 'records'}
+          </span>
           <span>·</span>
           <span>Timezone: Africa/Lagos (WAT)</span>
         </div>
@@ -344,7 +366,8 @@ export const AdminEvents: React.FC = () => {
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {events.map((ev) => {
             const isCancelled = ev.status === 'Cancelled';
             const displayDate = formatEventDate(ev.startTime, true);
@@ -430,6 +453,40 @@ export const AdminEvents: React.FC = () => {
               </div>
             );
           })}
+          </div>
+
+          {totalPages > 1 && (
+            <div
+              id="admin-events-pagination"
+              className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-[#E4E4E7]"
+            >
+              <span className="text-xs text-[#52525B]" id="admin-events-page-indicator">
+                Page {currentPage} of {totalPages} ({totalEvents} total)
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  id="admin-events-prev-page"
+                  type="button"
+                  disabled={currentPage <= 1 || isLoading}
+                  onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#E4E4E7] bg-white text-xs font-semibold text-[#18181B] hover:bg-stone-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <span>Previous</span>
+                </button>
+                <button
+                  id="admin-events-next-page"
+                  type="button"
+                  disabled={currentPage >= totalPages || isLoading}
+                  onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#E4E4E7] bg-white text-xs font-semibold text-[#18181B] hover:bg-stone-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                >
+                  <span>Next</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

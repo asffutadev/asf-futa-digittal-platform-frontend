@@ -24,22 +24,31 @@ import {
   presidentService,
   PresidentAnalyticsData,
   PresidentRosterMember,
-  CANONICAL_SUBGROUPS,
-  CANONICAL_EXECUTIVE_OFFICES,
   normalizeDistribution,
+  extractOfficeFilterOptions,
+  extractSubgroupFilterOptions,
+  partitionAnalyticsSubgroups,
+  summarizeRosterStanding,
+  ExecutiveOfficeOption,
+  SubgroupFilterOption,
 } from '../../services/president/president.service';
 
 export const AdminPresidentAnalytics: React.FC = () => {
   const navigate = useNavigate();
 
-  // Optional filters supported by GET /api/president/analytics
+  // Optional filters supported by backend analytics
   const [selectedSession, setSelectedSession] = useState<string>('');
   const [selectedSubgroup, setSelectedSubgroup] = useState<string>('');
   const [selectedOffice, setSelectedOffice] = useState<string>('');
 
   const [analytics, setAnalytics] = useState<PresidentAnalyticsData | null>(null);
+  const [officeOptions, setOfficeOptions] = useState<ExecutiveOfficeOption[]>(() =>
+    extractOfficeFilterOptions(undefined)
+  );
+  const [subgroupOptions, setSubgroupOptions] = useState<SubgroupFilterOption[]>(() =>
+    extractSubgroupFilterOptions(undefined)
+  );
   const [rosterSample, setRosterSample] = useState<PresidentRosterMember[]>([]);
-  const [sessions, setSessions] = useState<AcademicSession[]>([]);
   const [activeSession, setActiveSession] = useState<AcademicSession | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorState, setErrorState] = useState<{ statusCode?: number; code?: string; message: string } | null>(null);
@@ -48,7 +57,7 @@ export const AdminPresidentAnalytics: React.FC = () => {
     setIsLoading(true);
     setErrorState(null);
     try {
-      const [analyticsRes, rosterRes, sessionsRes, activeSessionRes] = await Promise.allSettled([
+      const [analyticsRes, rosterRes, activeSessionRes] = await Promise.allSettled([
         presidentService.getAnalytics({
           academicSession: selectedSession || undefined,
           subgroup: selectedSubgroup || undefined,
@@ -60,7 +69,6 @@ export const AdminPresidentAnalytics: React.FC = () => {
           subgroup: selectedSubgroup || undefined,
           office: selectedOffice || undefined,
         }),
-        academicSessionsService.getAcademicSessions(),
         academicSessionsService.getActiveSession(),
       ]);
 
@@ -74,16 +82,17 @@ export const AdminPresidentAnalytics: React.FC = () => {
         });
       } else {
         setAnalytics(analyticsRes.value);
+        // Preserve full option lists when unfiltered so selecting a filter does not hide sibling choices
+        if (!selectedSession && !selectedSubgroup && !selectedOffice) {
+          setOfficeOptions(extractOfficeFilterOptions(analyticsRes.value.officeDistribution));
+          setSubgroupOptions(extractSubgroupFilterOptions(analyticsRes.value.subgroupDistribution));
+        }
       }
 
       if (rosterRes.status === 'fulfilled') {
         setRosterSample(rosterRes.value.data);
       } else {
         setRosterSample([]);
-      }
-
-      if (sessionsRes.status === 'fulfilled') {
-        setSessions(sessionsRes.value);
       }
 
       if (activeSessionRes.status === 'fulfilled') {
@@ -113,17 +122,21 @@ export const AdminPresidentAnalytics: React.FC = () => {
     'level',
     'label',
     'name',
+    'value',
   ]);
   const subgroupEntries = normalizeDistribution(analytics?.subgroupDistribution, [
     'subgroup',
     'label',
     'name',
+    'value',
   ]);
+  const subgroupPartition = partitionAnalyticsSubgroups(subgroupEntries);
   const officeEntries = normalizeDistribution(analytics?.officeDistribution, [
     'office',
     'officeName',
     'label',
     'name',
+    'value',
   ]);
 
   // 1. Membership Classification (derived from authoritative academicLevelDistribution, distinct from account status)
@@ -142,13 +155,8 @@ export const AdminPresidentAnalytics: React.FC = () => {
     }
   });
 
-  // 2. Platform Account Status (distinct from academic level / membership classification)
-  const accountStatusMap: Record<string, number> = {};
-  rosterSample.forEach((member) => {
-    const statusKey = (member.membershipStatus || 'Active').trim();
-    accountStatusMap[statusKey] = (accountStatusMap[statusKey] || 0) + 1;
-  });
-  const accountStatusEntries = Object.entries(accountStatusMap);
+  // 2. Platform Account / Membership Standing (consistent with Presidential Dashboard)
+  const standingSummary = summarizeRosterStanding(rosterSample, totalMembers);
 
   return (
     <div className="space-y-6 sm:space-y-8 max-w-7xl mx-auto pb-12" id="president-analytics-screen">
@@ -203,11 +211,11 @@ export const AdminPresidentAnalytics: React.FC = () => {
               id="analytics-session-filter"
             >
               <option value="">All Academic Sessions</option>
-              {sessions.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name || s.id}
+              {activeSession && (
+                <option value={activeSession.id}>
+                  {activeSession.name || activeSession.id} (Active)
                 </option>
-              ))}
+              )}
             </select>
           </div>
 
@@ -222,9 +230,9 @@ export const AdminPresidentAnalytics: React.FC = () => {
               id="analytics-subgroup-filter"
             >
               <option value="">All Canonical Subgroups</option>
-              {CANONICAL_SUBGROUPS.map((sg) => (
-                <option key={sg} value={sg}>
-                  {sg}
+              {subgroupOptions.map((sg) => (
+                <option key={sg.value} value={sg.value}>
+                  {sg.label}
                 </option>
               ))}
             </select>
@@ -241,14 +249,30 @@ export const AdminPresidentAnalytics: React.FC = () => {
               id="analytics-office-filter"
             >
               <option value="">All Executive Offices</option>
-              {CANONICAL_EXECUTIVE_OFFICES.map((off) => (
-                <option key={off} value={off}>
-                  {off}
+              {officeOptions.map((off) => (
+                <option key={off.id} value={off.id}>
+                  {off.name}
                 </option>
               ))}
             </select>
           </div>
         </div>
+        {(selectedSession || selectedSubgroup || selectedOffice) && (
+          <div className="flex justify-end pt-3">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedSession('');
+                setSelectedSubgroup('');
+                setSelectedOffice('');
+              }}
+              className="px-3 py-1.5 rounded-lg border border-[#E4E4E7] bg-[#FAF8F5] hover:bg-[#F3EFEA] text-xs font-semibold text-[#5B0617]"
+              id="analytics-clear-filters-btn"
+            >
+              Clear Filters
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Honest Error State (401/403/500) */}
@@ -292,20 +316,18 @@ export const AdminPresidentAnalytics: React.FC = () => {
           </p>
         </div>
 
-        {/* Card 2: Platform Account Status (Distinct from Academic Level) */}
+        {/* Card 2: Roster Membership Standing (Loaded Roster Page) */}
         <div className="bg-white border border-[#E4E4E7] rounded-2xl p-4 sm:p-5 shadow-xs">
           <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#52525B]">
-            Platform Account Status
+            Membership Standing (Sample)
           </span>
-          <div className="mt-2 text-2xl sm:text-3xl font-bold text-emerald-700">
-            {accountStatusEntries.length > 0
-              ? accountStatusEntries.reduce((acc, [, c]) => acc + c, 0)
-              : totalMembers}
+          <div className="mt-2 text-2xl sm:text-3xl font-bold text-emerald-700" id="analytics-active-standing-count">
+            {standingSummary.sampleSize > 0 ? standingSummary.activeCount : totalMembers}
           </div>
           <p className="text-[11px] text-[#52525B] mt-1">
-            {accountStatusEntries.length > 0
-              ? accountStatusEntries.map(([status, count]) => `${count} ${status}`).join(' · ')
-              : 'Distinct from academic level classification'}
+            {standingSummary.sampleSize > 0
+              ? `${standingSummary.breakdownText} · ${standingSummary.scopeLabel}`
+              : 'Derived from loaded roster'}
           </p>
         </div>
 
@@ -331,7 +353,7 @@ export const AdminPresidentAnalytics: React.FC = () => {
             {selectedSession || activeSession?.id || 'Current Session'}
           </div>
           <p className="text-[11px] text-[#52525B] mt-1">
-            {sessions.length > 0 ? `${sessions.length} recorded academic sessions` : 'Backend session scope'}
+            {activeSession?.name || 'Authoritative active session'}
           </p>
         </div>
 
@@ -418,6 +440,17 @@ export const AdminPresidentAnalytics: React.FC = () => {
                   </div>
                 );
               })}
+              {subgroupPartition.unmappedLegacy.length > 0 && (
+                <p
+                  className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mt-2"
+                  id="analytics-unmapped-subgroups-notice"
+                >
+                  Unmapped legacy subgroup values preserved from backend records:{' '}
+                  {subgroupPartition.unmappedLegacy
+                    .map((item) => `${item.analyticsValue} (${item.count})`)
+                    .join(', ')}
+                </p>
+              )}
             </div>
           )}
         </div>
@@ -461,14 +494,10 @@ export const AdminPresidentAnalytics: React.FC = () => {
       <div className="bg-[#FAF8F5] border border-[#E4E4E7] rounded-2xl p-5 text-xs text-[#52525B] space-y-2">
         <div className="flex items-center gap-2 text-[#18181B] font-bold text-sm">
           <ShieldCheck className="w-4 h-4 text-[#5B0617]" />
-          <span>Authoritative Presidential Analytics Contract</span>
+          <span>Authoritative Fellowship Analytics Summary</span>
         </div>
         <p>
-          All metrics displayed on this screen are retrieved directly from{' '}
-          <code className="px-1.5 py-0.5 bg-white border border-[#E4E4E7] rounded text-[11px] font-mono text-[#5B0617]">
-            GET /api/president/analytics
-          </code>
-          . Membership Classification reflects academic progression (Undergraduate, Postgraduate, Alumni), while Platform Account Status reflects account standing independently of academic level.
+          All metrics displayed on this screen are retrieved directly from the fellowship executive analytics service. Membership Classification reflects academic progression (Undergraduate, Postgraduate, Alumni), while Membership Standing reflects member status in the loaded sample independently of academic level.
         </p>
       </div>
 

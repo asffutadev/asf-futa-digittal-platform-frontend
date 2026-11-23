@@ -120,16 +120,19 @@ describe('AdminTechnicalLogs Shared Table Migration', () => {
   });
 
   it('enforces RBAC and renders Access Restricted banner when activeRole lacks canAccessSettings', () => {
-    mockOutletContext.activeRole = 'VP / FS Coordinator';
+    for (const restrictedRole of ['VP / FS Coordinator', 'President / Executive', 'Publicity Coordinator']) {
+      mockOutletContext.activeRole = restrictedRole;
 
-    render(
-      <MemoryRouter>
-        <AdminTechnicalLogs />
-      </MemoryRouter>
-    );
+      const { unmount } = render(
+        <MemoryRouter>
+          <AdminTechnicalLogs />
+        </MemoryRouter>
+      );
 
-    expect(screen.getByText('Access Restricted')).toBeInTheDocument();
-    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+      expect(screen.getByText('Access Restricted')).toBeInTheDocument();
+      expect(screen.queryByRole('table')).not.toBeInTheDocument();
+      unmount();
+    }
   });
 
   it('renders pagination and navigates between pages when logs exceed itemsPerPage', () => {

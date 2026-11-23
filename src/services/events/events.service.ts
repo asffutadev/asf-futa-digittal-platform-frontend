@@ -15,6 +15,13 @@ export interface EventFilterParams {
   isOfflineSimulated?: boolean;
 }
 
+export interface PaginatedEventsResult {
+  data: EventItem[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
 export function normalizeEvent(raw: any): EventItem {
   if (!raw) return raw;
   const item = raw.data || raw;
@@ -121,6 +128,60 @@ class EventsService {
     }
 
     return items;
+  }
+
+  /**
+   * Fetch events with explicit pagination metadata so admin views can browse beyond page 1.
+   */
+  async getEventsPaginated(
+    params: EventFilterParams & { page?: number; limit?: number } = {}
+  ): Promise<PaginatedEventsResult> {
+    const requestedPage = Math.max(1, params.page ?? 1);
+    const requestedLimit = Math.max(1, params.limit ?? 20);
+
+    if (!APP_CONFIG.features.useMockServices && !params.isOfflineSimulated && (!params.category || params.category === 'All') && !params.searchQuery?.trim()) {
+      const queryParams = new URLSearchParams();
+      if (params.filter === 'upcoming' || params.filter === 'past') {
+        queryParams.append('filter', params.filter);
+      }
+      queryParams.append('page', String(requestedPage));
+      queryParams.append('limit', String(requestedLimit));
+
+      const res = await apiClient.get<any>(`/events?${queryParams.toString()}`);
+      const rawItems = Array.isArray(res.data) ? res.data : (res.data?.data || []);
+      const normalized = rawItems.map(normalizeEvent);
+      const meta = (res as any)?.meta || res.data?.meta || {};
+      const metaTotal = typeof meta?.total === 'number' ? meta.total : normalized.length;
+      const metaPage = typeof meta?.page === 'number' ? meta.page : requestedPage;
+      const metaLimit = typeof meta?.limit === 'number' ? meta.limit : requestedLimit;
+
+      // If backend ignored pagination params and returned full list exceeding requestedLimit, slice cleanly
+      if (normalized.length > requestedLimit && metaTotal === normalized.length) {
+        const start = (requestedPage - 1) * requestedLimit;
+        return {
+          data: normalized.slice(start, start + requestedLimit),
+          total: metaTotal,
+          page: requestedPage,
+          limit: requestedLimit,
+        };
+      }
+
+      return {
+        data: normalized,
+        total: metaTotal,
+        page: metaPage,
+        limit: metaLimit,
+      };
+    }
+
+    const allFiltered = await this.getEvents(params);
+    const start = (requestedPage - 1) * requestedLimit;
+    return {
+      data: allFiltered.slice(start, start + requestedLimit),
+      total: allFiltered.length,
+      page: requestedPage,
+      limit: requestedLimit,
+    };
   }
 
   /**

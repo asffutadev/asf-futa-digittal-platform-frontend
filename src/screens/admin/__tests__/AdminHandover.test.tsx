@@ -58,7 +58,7 @@ describe('AdminHandover UI & Final Resolution Contract Verification', () => {
     expect(screen.queryByText('bible-study-coordinator')).not.toBeInTheDocument();
   });
 
-  it('enforces the 30-row limit with a pre-submission warning indicator and blocks submitting > 30 data rows', async () => {
+  it('enforces the 30-row limit with pre-submission indicator, disables upload at 31 rows, and validates 0/1/30/31 boundaries', async () => {
     const postSpy = vi.spyOn(apiClient, 'post');
 
     render(
@@ -67,6 +67,37 @@ describe('AdminHandover UI & Final Resolution Contract Verification', () => {
       </MemoryRouter>
     );
 
+    const textarea = document.getElementById('handover-csv-textarea') as HTMLTextAreaElement;
+    const uploadBtn = document.getElementById('upload-handover-btn') as HTMLButtonElement;
+
+    // Empty CSV -> upload disabled; 0 data rows (headers only) -> 0 / 30 indicator
+    expect(uploadBtn).toBeDisabled();
+    fireEvent.change(textarea, { target: { value: HANDOVER_CSV_HEADER_LINE } });
+    expect(screen.getByTestId('handover-row-count-indicator')).toHaveTextContent('0 / 30 data rows');
+
+    // 1 data row -> upload enabled
+    fireEvent.change(textarea, {
+      target: {
+        value: `${HANDOVER_CSV_HEADER_LINE}\nSam Luke,300 Level,Bible Study,Bible Study Coordinator`,
+      },
+    });
+    expect(screen.getByTestId('handover-row-count-indicator')).toHaveTextContent('1 / 30 data rows');
+    expect(uploadBtn).not.toBeDisabled();
+
+    // 30 data rows -> exact limit, upload still enabled, no warning
+    const thirtyRowsCsv = [
+      HANDOVER_CSV_HEADER_LINE,
+      ...Array.from(
+        { length: 30 },
+        (_, i) => `Member ${i + 1},300 Level,Bible Study,Bible Study Coordinator`
+      ),
+    ].join('\n');
+    fireEvent.change(textarea, { target: { value: thirtyRowsCsv } });
+    expect(screen.getByTestId('handover-row-count-indicator')).toHaveTextContent('30 / 30 data rows');
+    expect(screen.queryByTestId('handover-row-limit-warning')).not.toBeInTheDocument();
+    expect(uploadBtn).not.toBeDisabled();
+
+    // 31 data rows -> over limit, warning shown, upload button disabled
     const thirtyOneRowsCsv = [
       HANDOVER_CSV_HEADER_LINE,
       ...Array.from(
@@ -75,7 +106,6 @@ describe('AdminHandover UI & Final Resolution Contract Verification', () => {
       ),
     ].join('\n');
 
-    const textarea = document.getElementById('handover-csv-textarea') as HTMLTextAreaElement;
     fireEvent.change(textarea, { target: { value: thirtyOneRowsCsv } });
 
     expect(screen.getByTestId('handover-row-count-indicator')).toHaveTextContent(
@@ -84,9 +114,11 @@ describe('AdminHandover UI & Final Resolution Contract Verification', () => {
     expect(screen.getByTestId('handover-row-limit-warning')).toHaveTextContent(
       'Maximum 30 data rows allowed. Your CSV currently contains 31 data rows.'
     );
+    expect(uploadBtn).toBeDisabled();
 
-    const uploadBtn = document.getElementById('upload-handover-btn') as HTMLButtonElement;
-    fireEvent.click(uploadBtn);
+    // Direct form submit guard also blocks network POST when > 30 rows
+    const form = uploadBtn.closest('form') as HTMLFormElement;
+    fireEvent.submit(form);
 
     await waitFor(() => {
       expect(screen.getByText('Maximum Row Limit Exceeded')).toBeInTheDocument();
@@ -95,6 +127,9 @@ describe('AdminHandover UI & Final Resolution Contract Verification', () => {
       screen.getByText(/CSV exceeds the maximum limit of 30 data rows \(31 rows provided\)/i)
     ).toBeInTheDocument();
     expect(postSpy).not.toHaveBeenCalled();
+
+    // Verify no raw /api/ endpoint path strings are leaked in AdminHandover UI copy
+    expect(document.body.textContent || '').not.toMatch(/\/api\/president\/handovers/i);
   });
 
   it('renders VALID, AMBIGUOUS, NOT_FOUND, and INACTIVE rows on HTTP 422 Draft, displays validationErrors verbatim without parsing, and NEVER renders member IDs or emails', async () => {

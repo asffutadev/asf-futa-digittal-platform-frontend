@@ -137,12 +137,12 @@ export const DevToolsDrawer: React.FC<DevToolsDrawerProps> = ({ currentRole, onR
     return (
       <button
         onClick={() => devStateStore.toggleDevDrawer()}
-        className="fixed bottom-20 right-4 z-50 bg-slate-900 text-amber-400 p-2.5 rounded-full shadow-lg border border-slate-700 hover:bg-slate-800 transition-all text-xs font-mono flex items-center gap-1.5 opacity-90 hover:opacity-100 cursor-pointer group"
+        className="fixed bottom-2 left-2 lg:bottom-16 lg:left-4 z-40 bg-slate-900 text-amber-400 px-2.5 py-1.5 rounded-full shadow-lg border border-slate-700 hover:bg-slate-800 transition-all text-[11px] font-mono flex items-center gap-1.5 opacity-90 hover:opacity-100 cursor-pointer group"
         title="Open Developer & Simulation Controls"
         id="dev-tools-trigger-btn"
       >
-        <Wrench className="w-4 h-4 group-hover:rotate-45 transition-transform" />
-        <span className="hidden sm:inline font-bold">DEV TOOLS</span>
+        <Wrench className="w-3.5 h-3.5 group-hover:rotate-45 transition-transform" />
+        <span className="hidden lg:inline font-bold">DEV TOOLS</span>
         <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
       </button>
     );

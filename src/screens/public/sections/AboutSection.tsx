@@ -35,7 +35,7 @@ export default function AboutSection({ aboutContent }: AboutSectionProps = {}) {
   const { asset } = useMediaPlacement('public.about.community_photo');
 
   return (
-    <section data-section-id="about" className="py-24 bg-white relative">
+    <section data-section-id="about" className="py-24 bg-white relative overflow-x-clip">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         
         {/* We Follow Jesus Together */}

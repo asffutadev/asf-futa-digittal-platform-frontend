@@ -146,7 +146,7 @@ export const FSMaterials: React.FC<FSMaterialsProps> = ({
               Verified Manual Access Policy
             </h3>
             <p className="text-[11px] text-[#52525B]">
-              Server-enforced authorization via <code>GET /api/fs/manual</code>
+              Access to FS materials is verified securely using your enrollment or teaching assignment.
             </p>
           </div>
         </div>

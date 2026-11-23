@@ -6,11 +6,12 @@
 import React from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { AdminContextType } from '../../screens/admin/AdminLayout';
-import { PermissionKey } from '../../types/adminTypes';
+import { AdminRole, PermissionKey } from '../../types/adminTypes';
 import { AdminAccessDenied } from '../../screens/admin/AdminAccessDenied';
 
 interface AdminRouteGuardProps {
   requiredPermission?: PermissionKey;
+  disallowedRoles?: AdminRole[];
   children: React.ReactNode;
   moduleName?: string;
   requiredScope?: string;
@@ -18,13 +19,17 @@ interface AdminRouteGuardProps {
 
 export const AdminRouteGuard: React.FC<AdminRouteGuardProps> = ({
   requiredPermission,
+  disallowedRoles,
   children,
   moduleName,
   requiredScope
 }) => {
   const { activeRole, hasPermission } = useOutletContext<AdminContextType>();
 
-  if (requiredPermission && !hasPermission(requiredPermission)) {
+  const isDisallowedRole = Boolean(disallowedRoles && disallowedRoles.includes(activeRole));
+  const lacksRequiredPermission = Boolean(requiredPermission && !hasPermission(requiredPermission));
+
+  if (isDisallowedRole || lacksRequiredPermission) {
     return (
       <AdminAccessDenied 
         activeRole={activeRole} 

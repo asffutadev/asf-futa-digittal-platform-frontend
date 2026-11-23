@@ -31,6 +31,8 @@ import {
   PresidentRosterMember,
   CANONICAL_SUBGROUPS,
   normalizeDistribution,
+  partitionAnalyticsSubgroups,
+  summarizeRosterStanding,
 } from '../../services/president/president.service';
 
 export const AdminPresidentDashboard: React.FC = () => {
@@ -92,6 +94,7 @@ export const AdminPresidentDashboard: React.FC = () => {
     'level',
     'label',
     'name',
+    'value',
   ]);
 
   let alumniMembers = 0;
@@ -109,25 +112,24 @@ export const AdminPresidentDashboard: React.FC = () => {
     }
   });
 
-  // Platform Account Status (distinct from academic classification)
-  const activeAccounts = rosterSample.filter(
-    (m) => !m.membershipStatus || m.membershipStatus.toLowerCase() === 'active'
-  ).length;
-  const otherAccountsCount = Math.max(0, rosterSample.length - activeAccounts);
+  // Membership Standing breakdown from loaded roster sample (consistent with Analytics)
+  const standingSummary = summarizeRosterStanding(rosterSample, totalMembers);
 
   // Subgroup distribution from GET /api/president/analytics
   const subgroupEntries = normalizeDistribution(analytics?.subgroupDistribution, [
     'subgroup',
     'label',
     'name',
+    'value',
   ]);
-  const subgroupCountMap: Record<string, number> = {};
-  subgroupEntries.forEach((e) => {
-    subgroupCountMap[e.label] = e.count;
-  });
+  const subgroupPartition = partitionAnalyticsSubgroups(subgroupEntries);
+  const subgroupCountMap = subgroupPartition.canonicalCounts;
+  const unassignedSubgroupCount = subgroupPartition.unassignedCount;
 
-  const nextProgram = upcomingEvents.length > 0 ? upcomingEvents[0] : null;
-  const authoritativeEventCount = analytics?.eventCount ?? upcomingEvents.length;
+  const activeUpcomingEvents = upcomingEvents.filter((program) => program.status !== 'Cancelled');
+  const cancelledUpcomingCount = upcomingEvents.length - activeUpcomingEvents.length;
+  const nextProgram = activeUpcomingEvents.length > 0 ? activeUpcomingEvents[0] : null;
+  const authoritativeEventCount = analytics?.eventCount ?? activeUpcomingEvents.length;
 
   return (
     <div className="space-y-6 sm:space-y-8" id="president-portal-workspace">
@@ -207,29 +209,29 @@ export const AdminPresidentDashboard: React.FC = () => {
           </div>
         </div>
 
-        {/* Metric 2: Platform Account Status */}
+        {/* Metric 2: Membership Standing */}
         <div 
           onClick={() => navigate('/admin/members')}
           className="bg-white border border-[#E4E4E7] rounded-2xl p-5 hover:border-[#5B0617]/40 transition-all cursor-pointer shadow-xs group"
         >
           <div className="flex items-center justify-between text-[#52525B]">
             <span className="text-[11px] font-extrabold uppercase tracking-wider">
-              Platform Account Status
+              Membership Standing (Sample)
             </span>
             <ShieldCheck className="w-4 h-4 text-emerald-700" />
           </div>
           <div className="mt-3">
-            <div className="text-3xl font-bold text-emerald-700 tracking-tight">
-              {rosterSample.length > 0 ? activeAccounts : totalMembers}
+            <div className="text-3xl font-bold text-emerald-700 tracking-tight" id="president-active-standing-count">
+              {standingSummary.sampleSize > 0 ? standingSummary.activeCount : totalMembers}
             </div>
             <p className="text-xs text-[#52525B] mt-1">
-              {rosterSample.length > 0
-                ? `${activeAccounts} active · ${otherAccountsCount} other standing`
-                : 'Distinct from academic level'}
+              {standingSummary.sampleSize > 0
+                ? `${standingSummary.breakdownText} · ${standingSummary.scopeLabel}`
+                : 'Derived from loaded roster'}
             </p>
           </div>
           <div className="mt-4 pt-3 border-t border-[#E4E4E7] flex items-center justify-between text-[11px] font-semibold text-[#5B0617]">
-            <span>Account Standing</span>
+            <span>Roster Standing</span>
             <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
           </div>
         </div>
@@ -321,17 +323,19 @@ export const AdminPresidentDashboard: React.FC = () => {
                 <RefreshCw className="w-5 h-5 animate-spin mx-auto text-[#5B0617] mb-2" />
                 <p className="text-xs">Loading programs from backend...</p>
               </div>
-            ) : upcomingEvents.length === 0 ? (
+            ) : activeUpcomingEvents.length === 0 ? (
               <div className="p-8 text-center bg-[#FAF8F5] rounded-xl border border-dashed border-[#E4E4E7]">
                 <Clock className="w-8 h-8 text-[#52525B] mx-auto mb-2 opacity-60" />
-                <p className="text-xs font-semibold text-[#18181B]">No Upcoming Programs Scheduled</p>
+                <p className="text-xs font-semibold text-[#18181B]">No Active Upcoming Programs Scheduled</p>
                 <p className="text-[11px] text-[#52525B] mt-1">
-                  Programs can be scheduled by Publicity Coordinators and General Secretariat.
+                  {cancelledUpcomingCount > 0
+                    ? `${cancelledUpcomingCount} cancelled upcoming program(s) hidden. View All Programs for full calendar history.`
+                    : 'Programs can be scheduled by Publicity Coordinators and General Secretariat.'}
                 </p>
               </div>
             ) : (
-              <div className="space-y-3">
-                {upcomingEvents.slice(0, 4).map((program) => (
+              <div className="space-y-3" id="president-upcoming-programs-list">
+                {activeUpcomingEvents.slice(0, 4).map((program) => (
                   <div
                     key={program.id}
                     className="p-4 rounded-xl bg-[#FAF8F5] border border-[#E4E4E7] hover:border-[#5B0617]/30 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3"
@@ -341,12 +345,6 @@ export const AdminPresidentDashboard: React.FC = () => {
                         <span className="font-bold text-[#5B0617]">{program.category}</span>
                         <span>·</span>
                         <span>{program.mode}</span>
-                        {program.status === 'Cancelled' && (
-                          <>
-                            <span>·</span>
-                            <span className="text-rose-700 font-bold">Cancelled</span>
-                          </>
-                        )}
                       </div>
                       <h3 className="font-bold text-sm text-[#18181B] leading-snug">
                         {program.title}
@@ -376,6 +374,11 @@ export const AdminPresidentDashboard: React.FC = () => {
                     </div>
                   </div>
                 ))}
+                {cancelledUpcomingCount > 0 && (
+                  <p className="text-[11px] text-[#52525B] pt-1">
+                    {cancelledUpcomingCount} cancelled upcoming program(s) excluded from this active preview. View All Programs for complete status history.
+                  </p>
+                )}
               </div>
             )}
           </div>
@@ -421,6 +424,19 @@ export const AdminPresidentDashboard: React.FC = () => {
                 );
               })}
             </div>
+            {unassignedSubgroupCount > 0 && (
+              <p className="mt-3 text-xs text-[#52525B]">
+                {unassignedSubgroupCount} member{unassignedSubgroupCount === 1 ? '' : 's'} currently unassigned to a canonical subgroup.
+              </p>
+            )}
+            {subgroupPartition.unmappedLegacy.length > 0 && (
+              <p className="mt-2 text-xs text-amber-800" id="dashboard-unmapped-subgroups-notice">
+                Legacy / unmapped subgroup values preserved from backend:{' '}
+                {subgroupPartition.unmappedLegacy
+                  .map((item) => `${item.analyticsValue} (${item.count})`)
+                  .join(', ')}
+              </p>
+            )}
           </div>
 
         </div>

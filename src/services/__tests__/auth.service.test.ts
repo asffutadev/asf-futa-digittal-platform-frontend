@@ -441,4 +441,80 @@ describe('Auth Service', () => {
       expect(authService.getCurrentUser()?.id).toBe('usr_cached_offline');
     });
   });
+
+  describe('logout - Authoritative Session Invalidation Synchronization', () => {
+    beforeEach(() => {
+      APP_CONFIG.features.useMockServices = false;
+      localStorage.setItem(APP_CONFIG.storageKeys.userSession, JSON.stringify({
+        id: 'usr_logout_1',
+        name: 'Logout Test User',
+        email: 'logout@futa.edu.ng',
+        department: 'Computer Science',
+        academicLevel: '400 Level',
+        roles: ['Member'],
+      }));
+      localStorage.setItem(APP_CONFIG.storageKeys.authToken, 'sample_token');
+    });
+
+    it('awaits POST /api/auth/logout with credentials include and clears storage only after 200/204 response', async () => {
+      let resolveFetch!: (value: Response) => void;
+      global.fetch = vi.fn().mockImplementation(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveFetch = resolve;
+          })
+      );
+
+      const logoutPromise = authService.logout();
+
+      // Storage must remain intact while backend call is still in flight
+      expect(localStorage.getItem(APP_CONFIG.storageKeys.userSession)).not.toBeNull();
+      expect(localStorage.getItem(APP_CONFIG.storageKeys.authToken)).not.toBeNull();
+
+      resolveFetch({
+        ok: true,
+        status: 204,
+      } as Response);
+
+      await logoutPromise;
+
+      expect(global.fetch).toHaveBeenCalledWith(
+        expect.stringContaining('/auth/logout'),
+        expect.objectContaining({
+          method: 'POST',
+          credentials: 'include',
+        })
+      );
+      expect(localStorage.getItem(APP_CONFIG.storageKeys.userSession)).toBeNull();
+      expect(localStorage.getItem(APP_CONFIG.storageKeys.authToken)).toBeNull();
+    });
+
+    it('throws LOGOUT_FAILED and preserves client session state when backend returns non-ok status', async () => {
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: false,
+        status: 503,
+        json: async () => ({ error: { code: 'LOGOUT_UNAVAILABLE', message: 'Session store unavailable' } }),
+      } as Response);
+
+      await expect(authService.logout()).rejects.toMatchObject({
+        code: 'LOGOUT_UNAVAILABLE',
+        statusCode: 503,
+        message: 'Session store unavailable',
+      });
+
+      expect(localStorage.getItem(APP_CONFIG.storageKeys.userSession)).not.toBeNull();
+      expect(localStorage.getItem(APP_CONFIG.storageKeys.authToken)).not.toBeNull();
+    });
+
+    it('throws LOGOUT_NETWORK_ERROR and preserves client session state on network failure', async () => {
+      global.fetch = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+
+      await expect(authService.logout()).rejects.toMatchObject({
+        code: 'LOGOUT_NETWORK_ERROR',
+      });
+
+      expect(localStorage.getItem(APP_CONFIG.storageKeys.userSession)).not.toBeNull();
+      expect(localStorage.getItem(APP_CONFIG.storageKeys.authToken)).not.toBeNull();
+    });
+  });
 });

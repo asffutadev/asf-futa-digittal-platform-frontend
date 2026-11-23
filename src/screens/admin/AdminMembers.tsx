@@ -11,10 +11,14 @@ import { UserRole } from '../../types';
 import { membersService } from '../../services/members/members.service';
 import {
   presidentService,
-  PresidentRosterMember,
-  CANONICAL_EXECUTIVE_OFFICES,
   CANONICAL_SUBGROUPS,
+  CANONICAL_SUBGROUP_FILTER_OPTIONS,
+  PresidentRosterMember,
   formatExecutiveOffices,
+  extractOfficeFilterOptions,
+  extractSubgroupFilterOptions,
+  ExecutiveOfficeOption,
+  SubgroupFilterOption,
 } from '../../services/president/president.service';
 import { departmentService, Department } from '../../services/departments/department.service';
 import { DataTable, TableColumn } from '../../components/common/table';
@@ -57,15 +61,7 @@ const SUBGROUP_FILTERS = [
   'Unmapped / Legacy'
 ];
 
-const PRESIDENT_SUBGROUP_FILTERS = [
-  'All Subgroups',
-  ...OFFICIAL_ASF_SUBGROUPS,
-];
-
-const PRESIDENT_OFFICE_FILTERS = [
-  'All Executive Offices',
-  ...CANONICAL_EXECUTIVE_OFFICES,
-];
+const PRESIDENT_SUBGROUP_DEFAULT_FILTERS: SubgroupFilterOption[] = [...CANONICAL_SUBGROUP_FILTER_OPTIONS];
 
 const ROLE_FILTERS: (UserRole | 'All Roles')[] = [
   'All Roles',
@@ -91,15 +87,21 @@ export const AdminMembers: React.FC = () => {
   const [selectedLevelFilter, setSelectedLevelFilter] = useState<string>('All Academic Levels');
   const [selectedSubgroupFilter, setSelectedSubgroupFilter] = useState<string>('All Subgroups');
   const [selectedRoleFilter, setSelectedRoleFilter] = useState<string>('All Roles');
-  const [selectedOfficeFilter, setSelectedOfficeFilter] = useState<string>('All Executive Offices');
+  const [selectedOfficeFilter, setSelectedOfficeFilter] = useState<string>('');
   const [selectedDepartmentFilter, setSelectedDepartmentFilter] = useState<string>('');
   const [departments, setDepartments] = useState<Department[]>([]);
+  const [presidentOfficeOptions, setPresidentOfficeOptions] = useState<ExecutiveOfficeOption[]>(() =>
+    extractOfficeFilterOptions(undefined)
+  );
+  const [presidentSubgroupOptions, setPresidentSubgroupOptions] = useState<SubgroupFilterOption[]>(
+    PRESIDENT_SUBGROUP_DEFAULT_FILTERS
+  );
 
   // President authoritative roster state (GET /api/president/roster)
   const [presidentRoster, setPresidentRoster] = useState<PresidentRosterMember[]>([]);
   const [presidentTotal, setPresidentTotal] = useState<number>(0);
   const [presidentPage, setPresidentPage] = useState<number>(1);
-  const [presidentLimit, setPresidentLimit] = useState<number>(15);
+  const [presidentLimit] = useState<number>(15);
   const [isLoadingPresidentRoster, setIsLoadingPresidentRoster] = useState<boolean>(false);
   const [presidentRosterError, setPresidentRosterError] = useState<{ statusCode?: number; code?: string; message: string } | null>(null);
   const [selectedRosterMember, setSelectedRosterMember] = useState<PresidentRosterMember | null>(null);
@@ -125,7 +127,7 @@ export const AdminMembers: React.FC = () => {
   const [isSubmittingSubgroup, setIsSubmittingSubgroup] = useState(false);
   const [subgroupError, setSubgroupError] = useState('');
 
-  // Load canonical departments for President filter dropdown
+  // Load canonical departments and authoritative office/subgroup metadata for President filter dropdowns
   useEffect(() => {
     if (isPresident) {
       departmentService
@@ -133,6 +135,15 @@ export const AdminMembers: React.FC = () => {
         .then((list) => setDepartments(list))
         .catch(() => {
           // Non-fatal if department list fails to load; filter simply stays on All Departments
+        });
+      presidentService
+        .getAnalytics()
+        .then((analyticsData) => {
+          setPresidentOfficeOptions(extractOfficeFilterOptions(analyticsData.officeDistribution));
+          setPresidentSubgroupOptions(extractSubgroupFilterOptions(analyticsData.subgroupDistribution));
+        })
+        .catch(() => {
+          // Fallback to canonical static office & subgroup options
         });
     }
   }, [isPresident]);
@@ -148,8 +159,8 @@ export const AdminMembers: React.FC = () => {
         limit: presidentLimit,
         search: searchQuery.trim() || undefined,
         academicLevel: selectedLevelFilter !== 'All Academic Levels' ? selectedLevelFilter : undefined,
-        subgroup: selectedSubgroupFilter !== 'All Subgroups' ? selectedSubgroupFilter : undefined,
-        office: selectedOfficeFilter !== 'All Executive Offices' ? selectedOfficeFilter : undefined,
+        subgroup: selectedSubgroupFilter && selectedSubgroupFilter !== 'All Subgroups' ? selectedSubgroupFilter : undefined,
+        office: selectedOfficeFilter && selectedOfficeFilter !== 'All Executive Offices' ? selectedOfficeFilter : undefined,
         departmentId: selectedDepartmentFilter || undefined,
       });
       setPresidentRoster(result.data);
@@ -625,7 +636,7 @@ export const AdminMembers: React.FC = () => {
             <div>
               <label className="block text-[10px] font-bold uppercase text-[#52525B] mb-1">Fellowship Subgroup</label>
               <select
-                value={selectedSubgroupFilter}
+                value={selectedSubgroupFilter === 'All Subgroups' ? '' : selectedSubgroupFilter}
                 onChange={(e) => {
                   setSelectedSubgroupFilter(e.target.value);
                   setPresidentPage(1);
@@ -633,8 +644,9 @@ export const AdminMembers: React.FC = () => {
                 className="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#E4E4E7] text-xs font-medium text-[#18181B] focus:outline-none"
                 id="president-roster-subgroup-filter"
               >
-                {PRESIDENT_SUBGROUP_FILTERS.map((grp) => (
-                  <option key={grp} value={grp}>{grp}</option>
+                <option value="">All Subgroups</option>
+                {presidentSubgroupOptions.map((grp) => (
+                  <option key={grp.value} value={grp.value}>{grp.label}</option>
                 ))}
               </select>
             </div>
@@ -643,7 +655,7 @@ export const AdminMembers: React.FC = () => {
             <div>
               <label className="block text-[10px] font-bold uppercase text-[#52525B] mb-1">Executive Office</label>
               <select
-                value={selectedOfficeFilter}
+                value={selectedOfficeFilter === 'All Executive Offices' ? '' : selectedOfficeFilter}
                 onChange={(e) => {
                   setSelectedOfficeFilter(e.target.value);
                   setPresidentPage(1);
@@ -651,8 +663,9 @@ export const AdminMembers: React.FC = () => {
                 className="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#E4E4E7] text-xs font-medium text-[#18181B] focus:outline-none"
                 id="president-roster-office-filter"
               >
-                {PRESIDENT_OFFICE_FILTERS.map((office) => (
-                  <option key={office} value={office}>{office}</option>
+                <option value="">All Executive Offices</option>
+                {presidentOfficeOptions.map((office) => (
+                  <option key={office.id} value={office.id}>{office.name}</option>
                 ))}
               </select>
             </div>
@@ -678,6 +691,30 @@ export const AdminMembers: React.FC = () => {
               </select>
             </div>
           </div>
+
+          {(searchQuery.trim() !== '' ||
+            selectedLevelFilter !== 'All Academic Levels' ||
+            (selectedSubgroupFilter !== '' && selectedSubgroupFilter !== 'All Subgroups') ||
+            (selectedOfficeFilter !== '' && selectedOfficeFilter !== 'All Executive Offices') ||
+            selectedDepartmentFilter !== '') && (
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setSelectedLevelFilter('All Academic Levels');
+                  setSelectedSubgroupFilter('');
+                  setSelectedOfficeFilter('');
+                  setSelectedDepartmentFilter('');
+                  setPresidentPage(1);
+                }}
+                className="px-3 py-1.5 rounded-lg border border-[#E4E4E7] bg-[#FAF8F5] hover:bg-[#F3EFEA] text-xs font-semibold text-[#5B0617]"
+                id="president-roster-clear-filters-btn"
+              >
+                Clear Filters
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Honest Error Banner (401/403/500) */}

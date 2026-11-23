@@ -24,7 +24,8 @@ import { AdminLayout } from '../AdminLayout';
 import { fsService } from '../../../services/fs/fs.service';
 import { authService } from '../../../services/auth/auth.service';
 import { APP_CONFIG } from '../../../config/app.config';
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route, useLocation } from 'react-router-dom';
+import { ROUTES } from '../../../config/routes.config';
 
 describe('VP & Fellowship School Phase 1 Alignment', () => {
   const originalUseMock = APP_CONFIG.features.useMockServices;
@@ -189,7 +190,7 @@ describe('VP & Fellowship School Phase 1 Alignment', () => {
               <Route path="fs/classes" element={<AdminFSClasses />} />
             </Route>
             <Route path="/home" element={<div>Member Home Redirect</div>} />
-            <Route path="/login" element={<div>Login Redirect</div>} />
+            <Route path="/sign-in" element={<div>Sign In Redirect</div>} />
           </Routes>
         </MemoryRouter>
       );
@@ -200,8 +201,8 @@ describe('VP & Fellowship School Phase 1 Alignment', () => {
 
       // Must NOT render the protected admin screen or sidebar
       expect(screen.queryByText('FS Classes')).not.toBeInTheDocument();
-      // Must NOT treat network error as 401 logout (cached session remains in storage, no /login redirect)
-      expect(screen.queryByText('Login Redirect')).not.toBeInTheDocument();
+      // Must NOT treat network error as 401 logout (cached session remains in storage, no /sign-in redirect)
+      expect(screen.queryByText('Sign In Redirect')).not.toBeInTheDocument();
       expect(localStorage.getItem('asf_user_session')).not.toBeNull();
     });
 
@@ -252,6 +253,167 @@ describe('VP & Fellowship School Phase 1 Alignment', () => {
         expect(screen.getByText('Member Home Redirect')).toBeInTheDocument();
       });
       expect(screen.queryByText('FS Students')).not.toBeInTheDocument();
+    });
+
+    it('redirects unauthenticated /admin/* requests to /sign-in with original destination in location.state.from', async () => {
+      APP_CONFIG.features.useMockServices = false;
+      APP_CONFIG.features.enableDevSimulations = false;
+      vi.spyOn(authService, 'getMe').mockResolvedValue(null as any);
+
+      const SignInProbe: React.FC = () => {
+        const loc = useLocation();
+        const fromPath = (loc.state as { from?: { pathname?: string } } | null)?.from?.pathname;
+        return (
+          <div data-testid="signin-probe" data-from={fromPath || ''}>
+            Sign In Destination Probe
+          </div>
+        );
+      };
+
+      render(
+        <MemoryRouter initialEntries={['/admin/dashboard']}>
+          <Routes>
+            <Route path="/admin" element={<AdminLayout />}>
+              <Route path="dashboard" element={<div>Protected Admin Dashboard</div>} />
+            </Route>
+            <Route path={ROUTES.SIGN_IN} element={<SignInProbe />} />
+          </Routes>
+        </MemoryRouter>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('signin-probe')).toBeInTheDocument();
+      });
+      expect(screen.getByTestId('signin-probe')).toHaveAttribute('data-from', '/admin/dashboard');
+      expect(screen.queryByText('Protected Admin Dashboard')).not.toBeInTheDocument();
+    });
+
+    it('denies President access to /admin/system-health and /admin/website-content while denying VP, Publicity, and Tech Admin access to /admin/analytics', async () => {
+      APP_CONFIG.features.useMockServices = false;
+      APP_CONFIG.features.enableDevSimulations = false;
+
+      const presidentUser = {
+        id: 'usr-pres',
+        name: 'President User',
+        email: 'pres@example.com',
+        department: 'Computer Science',
+        academicLevel: '400 Level',
+        roles: ['Member'],
+        dashboards: ['president'],
+        executiveOffices: [{ id: 'president', name: 'President' }],
+        capabilities: [],
+      };
+      vi.spyOn(authService, 'getMe').mockResolvedValue(presidentUser as any);
+
+      const { unmount: unmountPresHealth } = render(
+        <MemoryRouter initialEntries={['/admin/system-health']}>
+          <Routes>
+            <Route path="/admin" element={<AdminLayout />}>
+              <Route
+                path="system-health"
+                element={
+                  <AdminRouteGuard
+                    requiredPermission="system.health.view"
+                    moduleName="System Health & Status"
+                    requiredScope="Technical Administration"
+                  >
+                    <div>System Health Screen</div>
+                  </AdminRouteGuard>
+                }
+              />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      );
+      await waitFor(() => {
+        expect(document.getElementById('admin-access-denied-screen')).toBeInTheDocument();
+      });
+      expect(screen.queryByText('System Health Screen')).not.toBeInTheDocument();
+      unmountPresHealth();
+
+      const { unmount: unmountPresWebsite } = render(
+        <MemoryRouter initialEntries={['/admin/website-content']}>
+          <Routes>
+            <Route path="/admin" element={<AdminLayout />}>
+              <Route
+                path="website-content"
+                element={
+                  <AdminRouteGuard
+                    requiredPermission="website.editCopy"
+                    moduleName="Public Website Content Editor"
+                    requiredScope="Publicity Coordinator"
+                  >
+                    <div>Website Content Screen</div>
+                  </AdminRouteGuard>
+                }
+              />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      );
+      await waitFor(() => {
+        expect(document.getElementById('admin-access-denied-screen')).toBeInTheDocument();
+      });
+      expect(screen.queryByText('Website Content Screen')).not.toBeInTheDocument();
+      unmountPresWebsite();
+
+      for (const nonPresUser of [
+        {
+          id: 'usr-vp',
+          name: 'VP User',
+          dashboards: ['vice-president'],
+          executiveOffices: [{ id: 'vice-president', name: 'Vice President' }],
+          capabilities: [],
+        },
+        {
+          id: 'usr-pub',
+          name: 'Publicity User',
+          dashboards: ['publicity'],
+          executiveOffices: [{ id: 'publicity', name: 'Publicity Coordinator' }],
+          capabilities: [],
+        },
+        {
+          id: 'usr-tech',
+          name: 'Tech User',
+          dashboards: [],
+          executiveOffices: [],
+          capabilities: ['technical_head'],
+        },
+      ]) {
+        vi.spyOn(authService, 'getMe').mockResolvedValue({
+          email: 'user@example.com',
+          department: 'Computer Science',
+          academicLevel: '400 Level',
+          roles: ['Member'],
+          ...nonPresUser,
+        } as any);
+
+        const { unmount } = render(
+          <MemoryRouter initialEntries={['/admin/analytics']}>
+            <Routes>
+              <Route path="/admin" element={<AdminLayout />}>
+                <Route
+                  path="analytics"
+                  element={
+                    <AdminRouteGuard
+                      requiredPermission="analytics.view"
+                      moduleName="Fellowship Analytics & Overview"
+                      requiredScope="President / Executive"
+                    >
+                      <div>Analytics Screen</div>
+                    </AdminRouteGuard>
+                  }
+                />
+              </Route>
+            </Routes>
+          </MemoryRouter>
+        );
+        await waitFor(() => {
+          expect(document.getElementById('admin-access-denied-screen')).toBeInTheDocument();
+        });
+        expect(screen.queryByText('Analytics Screen')).not.toBeInTheDocument();
+        unmount();
+      }
     });
   });
 

@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { useOutletContext } from 'react-router-dom';
+import { useNavigate, useOutletContext } from 'react-router-dom';
 import { AdminContextType } from './AdminLayout';
 import { websiteCopyService } from '../../services/websiteCopy/websiteCopy.service';
 import { 
@@ -54,14 +54,13 @@ import { ControlledSection } from '../public/sections/ControlledSection';
 type SectionTab = 'sections' | 'hero' | 'about' | 'life' | 'visit' | 'cta' | string;
 
 export const AdminWebsiteContentEditor: React.FC = () => {
+  const navigate = useNavigate();
   const { activeRole } = useOutletContext<AdminContextType>();
 
   // Permission Checks:
-  // Draft read/save/discard: Publicity Coordinator, Technical Admin (mapped from Technical Administrator)
-  // Publish/reset: Publicity Coordinator, President (mapped from President / Executive), General Secretary
-  // Note: Technical Administrator MUST NOT be authorized to publish or reset the website.
-  const canEditDraft = activeRole === 'Publicity Coordinator' || activeRole === 'Technical Administrator';
-  const canPublishOrReset = activeRole === 'Publicity Coordinator' || activeRole === 'President / Executive' || activeRole === 'General Secretary';
+  // Website drafts/publishing are restricted on the backend to the Publicity Coordinator office.
+  const canEditDraft = activeRole === 'Publicity Coordinator';
+  const canPublishOrReset = activeRole === 'Publicity Coordinator';
   
   // Authoritative configurations
   const [draftConfig, setDraftConfig] = useState<WebsiteConfiguration>(() => websiteCopyService.getDraftConfig());
@@ -75,6 +74,7 @@ export const AdminWebsiteContentEditor: React.FC = () => {
   // Feedback and modal states
   const [isLoading, setIsLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [isAuthRequired, setIsAuthRequired] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [isSavingDraft, setIsSavingDraft] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
@@ -103,24 +103,64 @@ export const AdminWebsiteContentEditor: React.FC = () => {
     { id: 'item-3', title: 'Campus Outreach', description: 'Sharing Christ across campus.' }
   ]);
 
+  const isUnauthenticatedError = (err: any): boolean =>
+    err?.statusCode === 401 || err?.code === 'NO_SESSION' || err?.code === 'UNAUTHENTICATED';
+
+  const isForbiddenError = (err: any): boolean =>
+    err?.statusCode === 403 || err?.code === 'OFFICE_REQUIRED' || err?.code === 'PERMISSION_DENIED';
+
+  const formatCmsError = (err: any, fallbackMessage: string): string => {
+    if (isUnauthenticatedError(err)) {
+      return 'Your administrative session is not active (401 NO_SESSION). Please sign in again to load and edit website drafts.';
+    }
+    if (isForbiddenError(err)) {
+      return 'Access denied (403): Publicity Coordinator office access is required to load or modify website drafts.';
+    }
+    return err?.message || fallbackMessage;
+  };
+
   const loadData = () => {
     setIsLoading(true);
     setLoadError(null);
+    setIsAuthRequired(false);
     setActionError(null);
 
-    Promise.all([
+    Promise.allSettled([
       websiteCopyService.fetchDraftConfig(),
       websiteCopyService.fetchPublishedConfig()
     ])
-      .then(([draft, published]) => {
-        setDraftConfig(draft);
-        setPublishedConfig(published);
-        setCopy(draft.copy);
-        setSections(draft.sections);
-      })
-      .catch((err) => {
-        console.error('[AdminWebsiteContentEditor] Fetch error:', err);
-        setLoadError(err?.message || 'Failed to load website configuration from server.');
+      .then(([draftResult, publishedResult]) => {
+        if (publishedResult.status === 'fulfilled') {
+          setPublishedConfig(publishedResult.value);
+        }
+
+        if (draftResult.status === 'fulfilled') {
+          setDraftConfig(draftResult.value);
+          setCopy(draftResult.value.copy);
+          setSections(draftResult.value.sections);
+          if (publishedResult.status === 'rejected') {
+            setLoadError(formatCmsError(publishedResult.reason, 'Failed to load published website configuration from server.'));
+          }
+          return;
+        }
+
+        const draftErr = draftResult.reason;
+        if (publishedResult.status === 'fulfilled') {
+          const fallbackDraft = websiteCopyService.getCachedDraftConfig() || {
+            ...publishedResult.value,
+            status: 'draft' as const,
+          };
+          setDraftConfig(fallbackDraft);
+          setCopy(fallbackDraft.copy);
+          setSections(fallbackDraft.sections);
+        }
+
+        if (isUnauthenticatedError(draftErr)) {
+          setIsAuthRequired(true);
+        } else if (!isForbiddenError(draftErr)) {
+          console.warn('[AdminWebsiteContentEditor] Unable to fetch website configuration:', draftErr);
+        }
+        setLoadError(formatCmsError(draftErr, 'Failed to load website configuration from server.'));
       })
       .finally(() => {
         setIsLoading(false);
@@ -168,8 +208,12 @@ export const AdminWebsiteContentEditor: React.FC = () => {
       setSaveSuccessMsg('Draft saved successfully! (Unpublished)');
       setTimeout(() => setSaveSuccessMsg(null), 3500);
     } catch (e: any) {
-      console.error('Failed to save draft:', e);
-      setActionError(e?.message || 'Failed to save draft.');
+      if (isUnauthenticatedError(e)) {
+        setIsAuthRequired(true);
+      } else if (!isForbiddenError(e)) {
+        console.warn('[AdminWebsiteContentEditor] Failed to save draft:', e);
+      }
+      setActionError(formatCmsError(e, 'Failed to save draft.'));
     } finally {
       setIsSavingDraft(false);
     }
@@ -192,8 +236,12 @@ export const AdminWebsiteContentEditor: React.FC = () => {
       setSaveSuccessMsg(`Published live! Website is now running v${published.version}.`);
       setTimeout(() => setSaveSuccessMsg(null), 4000);
     } catch (e: any) {
-      console.error('Failed to publish website:', e);
-      setActionError(e?.message || 'Failed to publish live website.');
+      if (isUnauthenticatedError(e)) {
+        setIsAuthRequired(true);
+      } else if (!isForbiddenError(e)) {
+        console.warn('[AdminWebsiteContentEditor] Failed to publish website:', e);
+      }
+      setActionError(formatCmsError(e, 'Failed to publish live website.'));
     } finally {
       setIsPublishing(false);
     }
@@ -212,8 +260,12 @@ export const AdminWebsiteContentEditor: React.FC = () => {
       setSaveSuccessMsg('Draft discarded. Restored live published version.');
       setTimeout(() => setSaveSuccessMsg(null), 3000);
     } catch (e: any) {
-      console.error('Failed to discard draft:', e);
-      setActionError(e?.message || 'Failed to discard draft.');
+      if (isUnauthenticatedError(e)) {
+        setIsAuthRequired(true);
+      } else if (!isForbiddenError(e)) {
+        console.warn('[AdminWebsiteContentEditor] Failed to discard draft:', e);
+      }
+      setActionError(formatCmsError(e, 'Failed to discard draft.'));
     } finally {
       setIsSavingDraft(false);
     }
@@ -235,7 +287,8 @@ export const AdminWebsiteContentEditor: React.FC = () => {
     try {
       await websiteCopyService.saveDraft({ sections: updated }, activeRole);
     } catch (e: any) {
-      setActionError(e?.message || 'Failed to reorder sections.');
+      if (isUnauthenticatedError(e)) setIsAuthRequired(true);
+      setActionError(formatCmsError(e, 'Failed to reorder sections.'));
     }
   };
 
@@ -247,7 +300,8 @@ export const AdminWebsiteContentEditor: React.FC = () => {
     try {
       await websiteCopyService.saveDraft({ sections: updated }, activeRole);
     } catch (e: any) {
-      setActionError(e?.message || 'Failed to update section visibility.');
+      if (isUnauthenticatedError(e)) setIsAuthRequired(true);
+      setActionError(formatCmsError(e, 'Failed to update section visibility.'));
     }
   };
 
@@ -264,7 +318,8 @@ export const AdminWebsiteContentEditor: React.FC = () => {
     try {
       await websiteCopyService.saveDraft({ sections: updated }, activeRole);
     } catch (e: any) {
-      setActionError(e?.message || 'Failed to delete section.');
+      if (isUnauthenticatedError(e)) setIsAuthRequired(true);
+      setActionError(formatCmsError(e, 'Failed to delete section.'));
     }
   };
 
@@ -310,8 +365,12 @@ export const AdminWebsiteContentEditor: React.FC = () => {
       setSaveSuccessMsg(`Added new "${newSection.title}" section to draft!`);
       setTimeout(() => setSaveSuccessMsg(null), 3500);
     } catch (e: any) {
-      console.error('Failed to add section:', e);
-      setActionError(e?.message || 'Failed to add section.');
+      if (isUnauthenticatedError(e)) {
+        setIsAuthRequired(true);
+      } else if (!isForbiddenError(e)) {
+        console.warn('[AdminWebsiteContentEditor] Failed to add section:', e);
+      }
+      setActionError(formatCmsError(e, 'Failed to add section.'));
     }
   };
 
@@ -333,8 +392,12 @@ export const AdminWebsiteContentEditor: React.FC = () => {
       setSaveSuccessMsg('Reset all website copy and sections to system defaults.');
       setTimeout(() => setSaveSuccessMsg(null), 3000);
     } catch (e: any) {
-      console.error('Failed to reset copy:', e);
-      setActionError(e?.message || 'Failed to reset website content.');
+      if (isUnauthenticatedError(e)) {
+        setIsAuthRequired(true);
+      } else if (!isForbiddenError(e)) {
+        console.warn('[AdminWebsiteContentEditor] Failed to reset copy:', e);
+      }
+      setActionError(formatCmsError(e, 'Failed to reset website content.'));
     } finally {
       setIsSavingDraft(false);
     }
@@ -433,17 +496,32 @@ export const AdminWebsiteContentEditor: React.FC = () => {
 
       {/* Load Error Banner */}
       {loadError && (
-        <div className="bg-rose-50 border border-rose-200 text-rose-900 p-4 rounded-2xl text-xs font-semibold flex items-center justify-between shadow-sm">
+        <div
+          className="bg-rose-50 border border-rose-200 text-rose-900 p-4 rounded-2xl text-xs font-semibold flex flex-wrap items-center justify-between gap-3 shadow-sm"
+          role="alert"
+        >
           <div className="flex items-center gap-2">
             <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" />
             <span>{loadError}</span>
           </div>
-          <button
-            onClick={loadData}
-            className="px-3 py-1.5 bg-rose-700 text-white rounded-xl font-bold hover:bg-rose-800 transition-colors"
-          >
-            Retry Loading
-          </button>
+          <div className="flex items-center gap-2">
+            {isAuthRequired && (
+              <button
+                type="button"
+                onClick={() => navigate('/sign-in')}
+                className="px-3 py-1.5 bg-[#5B0617] text-white rounded-xl font-bold hover:bg-[#480512] transition-colors"
+              >
+                Sign In
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={loadData}
+              className="px-3 py-1.5 bg-rose-700 text-white rounded-xl font-bold hover:bg-rose-800 transition-colors"
+            >
+              Retry Loading
+            </button>
+          </div>
         </div>
       )}
 

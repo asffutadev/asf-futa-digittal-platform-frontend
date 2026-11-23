@@ -11,6 +11,7 @@ import Input from '../components/common/Input';
 import { authService } from '../services/auth/auth.service';
 import { UserProfile } from '../types';
 import { departmentService, Department } from '../services/departments/department.service';
+import { CANONICAL_SUBGROUPS } from '../config/subgroups.config';
 
 interface RegisterProps {
   onLoginSuccess: (user: UserProfile) => void;
@@ -417,17 +418,29 @@ export default function Register({ onLoginSuccess }: RegisterProps) {
             />
 
             {/* Fellowship Subgroup */}
-            <Input
-              id="register-subgroup-input"
-              label="Fellowship Subgroup (Optional)"
-              type="text"
-              placeholder="e.g. Choir, Technical, Ushering, Prayer"
-              value={subgroup}
-              onChange={(e) => setSubgroup(e.target.value)}
-              disabled={isLoading}
-              showClearButton={true}
-              onClear={() => setSubgroup('')}
-            />
+            <div className="flex flex-col align-start text-left">
+              <label
+                className="input-label mb-1.5 text-sm font-medium text-[var(--color-text-primary)]"
+                htmlFor="register-subgroup-input"
+              >
+                Fellowship Subgroup (Optional)
+              </label>
+              <select
+                id="register-subgroup-input"
+                name="subgroup"
+                value={subgroup}
+                onChange={(e) => setSubgroup(e.target.value)}
+                className="input-box"
+                disabled={isLoading}
+              >
+                <option value="">Select your fellowship subgroup</option>
+                {CANONICAL_SUBGROUPS.map((group) => (
+                  <option key={group} value={group}>
+                    {group}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           {/* Inline Error Message */}

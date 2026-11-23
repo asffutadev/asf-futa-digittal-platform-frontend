@@ -6,6 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   sanitizeUrl,
+  resolveSafePostAuthPath,
   getSafeAnchorProps,
   sanitizeCsvCell,
   serializeCsvCell,
@@ -164,6 +165,29 @@ describe('Security Utilities', () => {
         '&lt;script&gt;alert(&quot;XSS&quot;)&lt;/script&gt;'
       );
       expect(escapeHtml("Tom & Jerry's")).toBe('Tom &amp; Jerry&#039;s');
+    });
+  });
+
+  describe('resolveSafePostAuthPath', () => {
+    it('restores safe internal object location state with search and hash', () => {
+      expect(
+        resolveSafePostAuthPath({
+          from: { pathname: '/admin/analytics', search: '?session=2025', hash: '#overview' },
+        })
+      ).toBe('/admin/analytics?session=2025#overview');
+      expect(resolveSafePostAuthPath({ from: '/admin/dashboard' })).toBe('/admin/dashboard');
+    });
+
+    it('falls back to /home for missing state, external/protocol-relative paths, or auth loops', () => {
+      expect(resolveSafePostAuthPath(null)).toBe('/home');
+      expect(resolveSafePostAuthPath(undefined)).toBe('/home');
+      expect(resolveSafePostAuthPath({ from: 'https://evil.example.com' })).toBe('/home');
+      expect(resolveSafePostAuthPath({ from: '//evil.example.com' })).toBe('/home');
+      expect(resolveSafePostAuthPath({ from: { pathname: '/sign-in' } })).toBe('/home');
+      expect(resolveSafePostAuthPath({ from: { pathname: '/login' } })).toBe('/home');
+      expect(resolveSafePostAuthPath({ from: { pathname: '/register' } })).toBe('/home');
+      expect(resolveSafePostAuthPath({ from: { pathname: '/welcome-back' } })).toBe('/home');
+      expect(resolveSafePostAuthPath({ from: { pathname: '/check-email' } })).toBe('/home');
     });
   });
 });

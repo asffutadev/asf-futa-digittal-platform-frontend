@@ -5,10 +5,12 @@
 
 import React, { Suspense } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { MemoryRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { MemberRouteLoadingFallback } from '../../components/common/MemberRouteLoadingFallback';
 import { MemberRouteErrorBoundary } from '../../components/common/MemberRouteErrorBoundary';
+import { resolveSafePostAuthPath } from '../../utils/security';
+import { authService } from '../../services/auth/auth.service';
 
 const LazyPublicHome = React.lazy(() => import('../public/PublicHome'));
 const LazyWelcome = React.lazy(() => import('../Welcome'));
@@ -214,5 +216,69 @@ describe('Public and Authentication Route Code Splitting', () => {
 
     expect(screen.getByText('Home Dashboard')).toBeInTheDocument();
     expect(screen.queryByText('SignIn Screen')).not.toBeInTheDocument();
+  });
+
+  it('restores intended protected destination (/admin/analytics) after sign-in when redirected with location.state.from', async () => {
+    const loginSpy = vi.spyOn(authService, 'login').mockResolvedValue({
+      user: {
+        id: 'pres-1',
+        name: 'Test President',
+        email: 'president@example.com',
+        roles: ['President / Executive', 'Member'],
+        role: 'President / Executive',
+        academicLevel: '500 Level',
+      },
+    });
+
+    function SignInRouteHarness() {
+      const [currentUser, setCurrentUser] = React.useState<any>(null);
+      const location = useLocation();
+      return (
+        <Routes>
+          <Route
+            path="/sign-in"
+            element={
+              currentUser ? (
+                <Navigate to={resolveSafePostAuthPath(location.state)} replace />
+              ) : (
+                <RouteWrapper message="Loading Sign In..." fallbackTitle="Unable to load Sign In">
+                  <LazySignIn onLoginSuccess={(u) => setCurrentUser(u)} />
+                </RouteWrapper>
+              )
+            }
+          />
+          <Route path="/admin/analytics" element={<div>President Analytics Target</div>} />
+          <Route path="/home" element={<div>Home Dashboard</div>} />
+        </Routes>
+      );
+    }
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          {
+            pathname: '/sign-in',
+            state: { from: { pathname: '/admin/analytics', search: '', hash: '' } },
+          },
+        ]}
+      >
+        <SignInRouteHarness />
+      </MemoryRouter>
+    );
+
+    const emailInput = await screen.findByLabelText('Email Address');
+    const passwordInput = screen.getByLabelText('Password');
+    const submitBtn = screen.getByRole('button', { name: /^Sign In$/i });
+
+    fireEvent.change(emailInput, { target: { value: 'president@example.com' } });
+    fireEvent.change(passwordInput, { target: { value: 'SecretPass123!' } });
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText('President Analytics Target')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('Home Dashboard')).not.toBeInTheDocument();
+
+    loginSpy.mockRestore();
   });
 });

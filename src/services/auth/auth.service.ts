@@ -700,20 +700,46 @@ class AuthService {
   }
 
   /**
-   * Logout user and clear tokens.
+   * Logout user and clear tokens only after backend session invalidation succeeds.
    */
   async logout(): Promise<void> {
     if (!APP_CONFIG.features.useMockServices) {
+      let response: Response;
       try {
-        await fetch(`${API_CONFIG.baseUrl}/auth/logout`, {
+        response = await fetch(`${API_CONFIG.baseUrl}/auth/logout`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
         });
-      } catch (e) {
-        console.warn('Logout endpoint call failed:', e);
+      } catch {
+        const error: any = new Error(
+          'Unable to reach the server to complete sign out. Please check your connection and try again.'
+        );
+        error.code = 'LOGOUT_NETWORK_ERROR';
+        throw error;
+      }
+
+      if (!response.ok) {
+        let errCode = 'LOGOUT_FAILED';
+        let errMsg = `Sign out failed on the server (${response.status}). Please try again.`;
+        try {
+          const errData = await response.json();
+          if (errData?.error?.code) {
+            errCode = errData.error.code;
+            errMsg = errData.error.message || errMsg;
+          } else if (errData?.message) {
+            errMsg = errData.message;
+          }
+        } catch {
+          // Non-JSON error response
+        }
+        const error: any = new Error(errMsg);
+        error.code = errCode;
+        error.statusCode = response.status;
+        throw error;
       }
     }
+
     localStorage.removeItem(APP_CONFIG.storageKeys.userSession);
     localStorage.removeItem(APP_CONFIG.storageKeys.authToken);
   }

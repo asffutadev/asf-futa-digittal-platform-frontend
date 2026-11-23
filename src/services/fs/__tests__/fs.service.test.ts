@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { fsService } from '../fs.service';
+import { fsService, normalizeFSClass } from '../fs.service';
 import { apiClient } from '../../api/client';
 import { APP_CONFIG } from '../../../config/app.config';
 import { ApiError } from '../../api/types';
@@ -235,6 +235,79 @@ describe('Foundational School (FS) Service', () => {
       vi.spyOn(apiClient, 'get').mockRejectedValue(networkError);
 
       await expect(fsService.getAdminAdmissions()).rejects.toThrow('Network error');
+    });
+  });
+
+  describe('Coordinator FS Admission Review (PATCH /api/fs/admissions/admin/:id/review)', () => {
+    it('sends action: "approve" with classId and reviewNotes without legacy status field', async () => {
+      APP_CONFIG.features.useMockServices = false;
+
+      const patchSpy = vi.spyOn(apiClient, 'patch').mockResolvedValue({
+        success: true,
+        data: {
+          id: 'adm-01',
+          userId: 'usr-01',
+          testimony: null,
+          status: 'Approved',
+          assignedClassId: 'cls-alpha',
+          reviewedBy: 'vp-1',
+          reviewedAt: '2026-04-01T10:00:00.000Z',
+          reviewNotes: 'Approved for Cohort Alpha',
+          createdAt: '2026-03-01T10:00:00.000Z',
+          updatedAt: '2026-04-01T10:00:00.000Z',
+        },
+      } as any);
+
+      const res = await fsService.reviewAdmission('adm-01', {
+        action: 'approve',
+        classId: ' cls-alpha ',
+        reviewNotes: ' Approved for Cohort Alpha ',
+      });
+
+      expect(patchSpy).toHaveBeenCalledWith('/api/fs/admissions/admin/adm-01/review', {
+        action: 'approve',
+        classId: 'cls-alpha',
+        reviewNotes: 'Approved for Cohort Alpha',
+      });
+      const sentBody = patchSpy.mock.calls[0][1];
+      expect(sentBody).not.toHaveProperty('status');
+      expect(res.status).toBe('Approved');
+      expect(res.assignedClassId).toBe('cls-alpha');
+    });
+
+    it('sends action: "reject" without classId or legacy status field', async () => {
+      APP_CONFIG.features.useMockServices = false;
+
+      const patchSpy = vi.spyOn(apiClient, 'patch').mockResolvedValue({
+        success: true,
+        data: {
+          id: 'adm-02',
+          userId: 'usr-02',
+          testimony: null,
+          status: 'Rejected',
+          assignedClassId: null,
+          reviewedBy: 'vp-1',
+          reviewedAt: '2026-04-01T10:05:00.000Z',
+          reviewNotes: 'Incomplete interview',
+          createdAt: '2026-03-01T10:00:00.000Z',
+          updatedAt: '2026-04-01T10:05:00.000Z',
+        },
+      } as any);
+
+      const res = await fsService.reviewAdmission('adm-02', {
+        action: 'reject',
+        classId: 'cls-should-omit',
+        reviewNotes: 'Incomplete interview',
+      });
+
+      expect(patchSpy).toHaveBeenCalledWith('/api/fs/admissions/admin/adm-02/review', {
+        action: 'reject',
+        reviewNotes: 'Incomplete interview',
+      });
+      const sentBody = patchSpy.mock.calls[0][1];
+      expect(sentBody).not.toHaveProperty('classId');
+      expect(sentBody).not.toHaveProperty('status');
+      expect(res.status).toBe('Rejected');
     });
   });
 
@@ -518,6 +591,50 @@ describe('Foundational School (FS) Service', () => {
       const student = await fsService.getStudentById('student-rec-1');
       expect(getSpy).toHaveBeenCalledWith('/api/fs/students/student-rec-1');
       expect(student.studentName).toBe('Faithful Student');
+    });
+  });
+
+  describe('FS Class Active-Status Normalization Precedence (Fix 2)', () => {
+    it.each([
+      { label: 'status Active with missing isActive', raw: { id: 'c1', name: 'C1', status: 'Active' }, expected: true },
+      { label: 'status Archived with missing isActive', raw: { id: 'c2', name: 'C2', status: 'Archived' }, expected: false },
+      { label: 'status Active with explicit isActive true', raw: { id: 'c3', name: 'C3', status: 'Active', isActive: true }, expected: true },
+      { label: 'status Archived with explicit isActive false', raw: { id: 'c4', name: 'C4', status: 'Archived', isActive: false }, expected: false },
+      { label: 'status Archived overridden by explicit isActive true', raw: { id: 'c5', name: 'C5', status: 'Archived', isActive: true }, expected: true },
+      { label: 'status Unknown with missing isActive', raw: { id: 'c6', name: 'C6', status: 'Unknown' }, expected: false },
+      { label: 'missing status and missing isActive', raw: { id: 'c7', name: 'C7' }, expected: false },
+      { label: 'case-insensitive active status', raw: { id: 'c8', name: 'C8', status: '  active  ' }, expected: true },
+      { label: 'case-insensitive archived status', raw: { id: 'c9', name: 'C9', status: 'ARCHIVED' }, expected: false },
+    ])('resolves isActive=$expected for $label', ({ raw, expected }) => {
+      const normalized = normalizeFSClass(raw);
+      expect(normalized.isActive).toBe(expected);
+    });
+
+    it('marks Teachers Class 1794817645826 with backend status Archived and omitted isActive as inactive via getClasses()', async () => {
+      APP_CONFIG.features.useMockServices = false;
+
+      vi.spyOn(apiClient, 'get').mockResolvedValue({
+        success: true,
+        data: [
+          {
+            id: 'cls-archived-teachers',
+            name: 'Teachers Class 1794817645826',
+            academicSession: '2025/2026',
+            status: 'Archived',
+          },
+          {
+            id: 'cls-active-cohort',
+            name: '2025/2026 Cohort Alpha',
+            academicSession: '2025/2026',
+            status: 'Active',
+          },
+        ],
+      } as any);
+
+      const classes = await fsService.getClasses();
+      expect(classes).toHaveLength(2);
+      expect(classes.find((c) => c.name === 'Teachers Class 1794817645826')?.isActive).toBe(false);
+      expect(classes.find((c) => c.name === '2025/2026 Cohort Alpha')?.isActive).toBe(true);
     });
   });
 });

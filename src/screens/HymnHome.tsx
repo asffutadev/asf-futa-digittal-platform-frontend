@@ -67,12 +67,30 @@ export default function HymnHome({
     setIsLoading(true);
     setError(null);
     try {
-      const [allHymns, catSummaries, today, numbers] = await Promise.all([
+      const [hymnsRes, todayRes] = await Promise.allSettled([
         hymnsService.getHymns(),
-        hymnsService.getCategorySummaries(),
         hymnsService.getTodayHymn(),
-        hymnsService.getQuickNumbers(),
       ]);
+
+      if (hymnsRes.status === 'rejected') {
+        throw hymnsRes.reason;
+      }
+
+      const allHymns = hymnsRes.value;
+      const categoryMap = new Map<string, number>();
+      allHymns.forEach((h) => {
+        const cat = h.category || 'General';
+        categoryMap.set(cat, (categoryMap.get(cat) || 0) + 1);
+      });
+      const catSummaries: HymnCategorySummary[] = Array.from(categoryMap.entries())
+        .map(([name, count]) => ({ name, count }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+      const numbers = allHymns.map((h) => h.number).sort((a, b) => a - b);
+      const today =
+        todayRes.status === 'fulfilled' && todayRes.value
+          ? todayRes.value
+          : allHymns.find((h) => h.isTodayService) || allHymns[0] || null;
+
       setHymns(allHymns);
       setCategorySummaries(catSummaries);
       setTodayHymn(today);

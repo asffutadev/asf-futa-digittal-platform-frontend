@@ -6,11 +6,11 @@
 import React, { useState } from 'react';
 import { useOutletContext, useNavigate } from 'react-router-dom';
 import { AdminContextType } from './AdminLayout';
+import { AdminAccessDenied } from './AdminAccessDenied';
+import { APP_CONFIG } from '../../config/app.config';
 import { 
   LeadershipRole, 
   AdminRole, 
-  AuthorityLevel, 
-  getAuthorityLevelForRole,
   getAuthorityScopeForRole 
 } from '../../types/adminTypes';
 import { 
@@ -26,7 +26,6 @@ import {
   ArrowRight,
   FileText,
   Crown,
-  Award,
   BookOpen,
   Radio,
   Layers,
@@ -34,14 +33,60 @@ import {
 } from 'lucide-react';
 
 export const AdminLeadership: React.FC = () => {
-  const { leadershipRoles, members, updateLeadershipRole, updateMemberOverrides, addAuditLog } = useOutletContext<AdminContextType>();
+  const { activeRole, hasPermission, leadershipRoles, members, updateLeadershipRole, updateMemberOverrides, addAuditLog } = useOutletContext<AdminContextType>();
   const navigate = useNavigate();
+
+  const canViewLeadership = typeof hasPermission === 'function' ? hasPermission('leadership.view') : false;
+  const canManageLeadership = typeof hasPermission === 'function' ? hasPermission('leadership.manage') : false;
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<'All' | 'Global Authority' | 'FS Authority' | 'Domain & Coordinators'>('All');
   const [selectedRoleForDetail, setSelectedRoleForDetail] = useState<LeadershipRole | null>(null);
   const [isReassignModalOpen, setIsReassignModalOpen] = useState(false);
   const [selectedMemberIdForReassign, setSelectedMemberIdForReassign] = useState('');
+
+  if (activeRole === 'President / Executive' || !canViewLeadership) {
+    return (
+      <AdminAccessDenied
+        activeRole={activeRole}
+        moduleName="Executive Leadership & Appointments"
+        requiredScope="Secretariat & Technical Oversight"
+      />
+    );
+  }
+
+  if (!APP_CONFIG.features.useMockServices) {
+    return (
+      <div className="leadership-page space-y-6 max-w-5xl mx-auto pb-12" id="leadership-matrix-unavailable">
+        <div className="bg-white border border-[#E4E4E7] rounded-2xl p-6 sm:p-8 shadow-xs space-y-4">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-xl bg-[#5B0617]/10 text-[#5B0617]">
+              <ShieldCheck className="w-6 h-6" />
+            </div>
+            <div>
+              <h1 className="text-xl sm:text-2xl font-serif font-bold text-[#18181B]">
+                Executive Leadership Registry Unavailable
+              </h1>
+              <p className="text-xs sm:text-sm text-[#52525B] mt-0.5">
+                A dedicated live leadership registry endpoint is not exposed on the backend.
+              </p>
+            </div>
+          </div>
+          <p className="text-xs sm:text-sm text-[#52525B] leading-relaxed">
+            Executive office appointments, capability grants, and leadership transitions are executed authoritatively through backend Governance Requests and Executive Handover workflows rather than local role editing.
+          </p>
+          <div className="flex flex-wrap items-center gap-3 pt-2">
+            <button
+              onClick={() => navigate('/admin/dashboard')}
+              className="px-4 py-2 rounded-xl border border-[#E4E4E7] bg-[#FAF8F5] hover:bg-[#F3EFEA] text-xs font-semibold text-[#18181B]"
+            >
+              Return to Dashboard
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // Filter roles based on search and category
   const filteredRoles = leadershipRoles.filter(role => {
@@ -354,7 +399,9 @@ export const AdminLeadership: React.FC = () => {
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-[#52525B]">Highest Overall Authority</p>
             <p className="text-lg font-black text-[#18181B] mt-0.5">President / Executive</p>
-            <p className="text-[11px] text-purple-700 font-medium">Brother David Olatunji</p>
+            <p className="text-[11px] text-purple-700 font-medium">
+              {leadershipRoles.find(r => r.roleName === 'President / Executive')?.assignedMember.name || 'Unassigned'}
+            </p>
           </div>
           <Crown className="w-8 h-8 text-purple-700 opacity-80" />
         </div>
@@ -363,7 +410,9 @@ export const AdminLeadership: React.FC = () => {
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-[#52525B]">Foundational School Authority</p>
             <p className="text-lg font-black text-[#18181B] mt-0.5">VP / FS Coordinator</p>
-            <p className="text-[11px] text-amber-700 font-medium">Sister Mary Bamidele</p>
+            <p className="text-[11px] text-amber-700 font-medium">
+              {leadershipRoles.find(r => r.roleName === 'VP / FS Coordinator')?.assignedMember.name || 'Unassigned'}
+            </p>
           </div>
           <BookOpen className="w-8 h-8 text-amber-600 opacity-80" />
         </div>
@@ -552,20 +601,22 @@ export const AdminLeadership: React.FC = () => {
                     </div>
                   </div>
 
-                  <button
-                    onClick={() => {
-                      setSelectedMemberIdForReassign(selectedRoleForDetail.assignedMember.id);
-                      setIsReassignModalOpen(true);
-                    }}
-                    className="btn-tertiary text-xs px-2.5 py-1.5 border border-[#E4E4E7] hover:border-[#7A1F2B]"
-                  >
-                    Reassign
-                  </button>
+                  {canManageLeadership && (
+                    <button
+                      onClick={() => {
+                        setSelectedMemberIdForReassign(selectedRoleForDetail.assignedMember.id);
+                        setIsReassignModalOpen(true);
+                      }}
+                      className="btn-tertiary text-xs px-2.5 py-1.5 border border-[#E4E4E7] hover:border-[#7A1F2B]"
+                    >
+                      Reassign
+                    </button>
+                  )}
                 </div>
               </div>
 
-              {/* Technical Administration Capability Override */}
-              {(() => {
+              {/* Technical Administration Capability Override (Simulation Only) */}
+              {canManageLeadership && (() => {
                 const assignedMem = members.find(m => m.id === selectedRoleForDetail.assignedMember.id || m.name.toLowerCase() === selectedRoleForDetail.assignedMember.name.toLowerCase());
                 const isTechAdminAssigned = assignedMem?.permissionOverrides?.granted?.includes('system.technicalAdmin');
 

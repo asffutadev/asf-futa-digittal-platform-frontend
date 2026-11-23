@@ -41,7 +41,7 @@ export default function Logo({
       case 'dark': return '#2B2622';
       case 'monochrome': return 'currentColor';
       case 'maroon':
-      default: return '#7A1F2B';
+      default: return '#AC2D30';
     }
   };
 
@@ -51,7 +51,7 @@ export default function Logo({
       case 'dark': return 'text-[#2B2622]';
       case 'monochrome': return 'text-current';
       case 'maroon':
-      default: return 'text-[#7A1F2B]';
+      default: return 'text-[#AC2D30]';
     }
   };
 
@@ -139,6 +139,7 @@ export default function Logo({
         <img
           src={effectiveLogoUrl}
           alt="Anglican Students' Fellowship Logo"
+          decoding="async"
           onError={() => setImageError(true)}
           className="w-full h-full object-contain"
         />

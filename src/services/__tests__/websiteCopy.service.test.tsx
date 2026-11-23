@@ -389,4 +389,47 @@ describe('Website CMS Authoritative Integration & Fallback Audit Verification', 
       expect(postSpy).toHaveBeenCalledWith('/api/content/website/reset');
     });
   });
+
+  it('8. Handles 401 NO_SESSION from GET /api/content/website/draft gracefully without console.error and retains published config', async () => {
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+      if (url === '/api/content/website/draft') {
+        throw {
+          statusCode: 401,
+          code: 'NO_SESSION',
+          message: 'Not authenticated',
+          details: null,
+        };
+      }
+      if (url === '/api/content/website') {
+        return {
+          success: true,
+          data: {
+            id: 'cms-published-29',
+            version: 29,
+            status: 'published',
+            copy: DEFAULT_WEBSITE_COPY,
+            sections: DEFAULT_WEBSITE_SECTIONS,
+          },
+        } as any;
+      }
+      return { success: true, data: [] } as any;
+    });
+
+    render(
+      <MemoryRouter>
+        <AdminWebsiteContentEditor />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(/401 NO_SESSION/i);
+    });
+
+    expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry Loading' })).toBeInTheDocument();
+    expect(screen.getByText('Live v29')).toBeInTheDocument();
+    expect(consoleErrorSpy).not.toHaveBeenCalled();
+  });
 });

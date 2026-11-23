@@ -75,13 +75,13 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
 
   return (
     <header className="sticky top-0 z-40 w-full bg-[#FFFFFF] border-b border-[#E4E4E7] shadow-[0_1px_3px_rgba(0,0,0,0.02)]" id="asf-admin-header">
-      <div className="max-w-[1600px] mx-auto px-3 sm:px-5 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-4">
+      <div className="max-w-[1600px] mx-auto px-2.5 sm:px-5 lg:px-8 h-16 flex items-center justify-between gap-1.5 sm:gap-4">
         
         {/* Left Brand Identity & Mobile Menu Toggle */}
-        <div className="flex items-center gap-2 sm:gap-4">
+        <div className="flex items-center gap-1.5 sm:gap-4 min-w-0 flex-1">
           <button
             onClick={onToggleMobileNav}
-            className="lg:hidden min-w-[44px] min-h-[44px] p-2.5 rounded-lg text-[#52525B] hover:text-[#18181B] hover:bg-[#FDFBF9] border border-transparent hover:border-[#E4E4E7] transition-all flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-[#5B0617]"
+            className="lg:hidden min-w-[44px] min-h-[44px] shrink-0 p-2 sm:p-2.5 rounded-lg text-[#52525B] hover:text-[#18181B] hover:bg-[#FDFBF9] border border-transparent hover:border-[#E4E4E7] transition-all flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-[#5B0617]"
             aria-label={isMobileNavOpen ? 'Close Navigation Drawer' : 'Open Navigation Drawer'}
             aria-expanded={isMobileNavOpen}
             id="admin-mobile-nav-trigger"
@@ -100,20 +100,22 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
             role="button"
             tabIndex={0}
             aria-label="ASF Admin Portal Dashboard"
-            className="flex items-center gap-2.5 cursor-pointer group min-h-[44px] py-1 px-1 rounded-lg focus-visible:outline-2 focus-visible:outline-[#5B0617]"
+            className="flex items-center gap-2 sm:gap-2.5 cursor-pointer group min-h-[44px] min-w-0 py-1 px-0.5 sm:px-1 rounded-lg focus-visible:outline-2 focus-visible:outline-[#5B0617]"
             id="admin-header-brand-trigger"
           >
-            <Logo size="sm" theme="maroon" />
-            <div className="flex flex-col">
-              <div className="flex items-center gap-1.5">
-                <span className="font-serif font-bold text-base sm:text-lg text-[#5B0617] tracking-tight group-hover:text-[#7A1F2B] transition-colors">
+            <div className="shrink-0">
+              <Logo size="sm" theme="maroon" />
+            </div>
+            <div className="flex flex-col min-w-0">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="font-serif font-bold text-sm sm:text-lg text-[#5B0617] tracking-tight group-hover:text-[#7A1F2B] transition-colors truncate">
                   ASF Admin
                 </span>
-                <span className="px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-widest bg-[#5B0617]/10 text-[#5B0617] rounded">
+                <span className="hidden sm:inline-flex px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-widest bg-[#5B0617]/10 text-[#5B0617] rounded shrink-0">
                   PORTAL
                 </span>
               </div>
-              <span className="text-[11px] font-medium text-[#52525B] hidden sm:block">
+              <span className="text-[11px] font-medium text-[#52525B] hidden sm:block truncate">
                 Anglican Students' Fellowship Platform Management
               </span>
             </div>
@@ -121,13 +123,13 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
         </div>
 
         {/* Center/Right Controls */}
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
           
           {/* Role Indicator / Scoped Selector */}
           <div className="relative">
             <button
               onClick={() => canSwitchRole && setIsRoleMenuOpen(!isRoleMenuOpen)}
-              className={`min-h-[44px] min-w-[44px] flex items-center gap-2 px-3 py-2 rounded-lg bg-[#FAF8F5] border border-[#E4E4E7] text-xs font-medium text-[#18181B] transition-all focus-visible:outline-2 focus-visible:outline-[#5B0617] ${
+              className={`min-h-[44px] min-w-[44px] flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-2 rounded-lg bg-[#FAF8F5] border border-[#E4E4E7] text-xs font-medium text-[#18181B] transition-all focus-visible:outline-2 focus-visible:outline-[#5B0617] ${
                 canSwitchRole ? 'hover:bg-[#F3EFEA] cursor-pointer' : 'cursor-default'
               }`}
               title={canSwitchRole ? 'Switch active administrative role' : 'Active administrative role'}
@@ -145,7 +147,7 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
                   {activeRole}
                 </span>
               </div>
-              <span className="text-xs font-semibold text-[#18181B] md:hidden truncate max-w-[100px]">
+              <span className="text-xs font-semibold text-[#18181B] md:hidden truncate max-w-[74px] sm:max-w-[100px]">
                 {activeRole.split(' ')[0]}
               </span>
               {canSwitchRole && <ChevronDown className="w-3.5 h-3.5 text-[#52525B] shrink-0" />}
@@ -227,7 +229,7 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
           {/* Return to Member App Action */}
           <button
             onClick={() => navigate('/home')}
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg bg-[#5B0617] hover:bg-[#7A1F2B] text-white text-xs sm:text-sm font-medium transition-colors shadow-sm cursor-pointer focus-visible:outline-2 focus-visible:outline-[#5B0617]"
+            className="min-h-[44px] min-w-[44px] shrink-0 flex items-center justify-center gap-2 px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-lg bg-[#5B0617] hover:bg-[#7A1F2B] text-white text-xs sm:text-sm font-medium transition-colors shadow-sm cursor-pointer focus-visible:outline-2 focus-visible:outline-[#5B0617]"
             id="back-to-member-app-btn"
             aria-label="Return to Member App"
           >

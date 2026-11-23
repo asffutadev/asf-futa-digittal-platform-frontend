@@ -55,7 +55,8 @@ export type PermissionKey =
   | 'website.view'
   | 'website.editCopy'
   | 'website.manageSections'
-  | 'website.publish';
+  | 'website.publish'
+  | 'analytics.view';
 
 export type EffectivePermissions = Record<PermissionKey, boolean>;
 

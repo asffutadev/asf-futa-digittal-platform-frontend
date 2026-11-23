@@ -172,6 +172,7 @@ import Header from './components/Header';
 import NavigationDrawer from './components/NavigationDrawer';
 import { authService } from './services/auth/auth.service';
 import { APP_CONFIG } from './config/app.config';
+import { resolveSafePostAuthPath } from './utils/security';
 
 function AppContent() {
   const location = useLocation();
@@ -477,14 +478,11 @@ function AppContent() {
     handleRoleChange(newRole);
   };
 
-  const handleLogout = async () => {
-    try {
-      await authService.logout();
-    } catch (e) {
-      console.warn('Backend session logout notification failed:', e);
-    }
+  const handleLogout = async (): Promise<void> => {
+    await authService.logout();
     setCurrentUser(null);
-    localStorage.removeItem('asf_user_session');
+    localStorage.removeItem(APP_CONFIG.storageKeys.userSession);
+    localStorage.removeItem(APP_CONFIG.storageKeys.authToken);
   };
 
 
@@ -575,7 +573,7 @@ function AppContent() {
       />
       <Route 
         path="/sign-in" 
-        element={isAuthLoading ? null : (currentUser ? <Navigate to="/home" replace /> : (
+        element={isAuthLoading ? null : (currentUser ? <Navigate to={resolveSafePostAuthPath(location.state)} replace /> : (
           <PublicAuthLazyWrapper message="Loading Sign In..." fallbackTitle="Unable to load Sign In">
             <SignIn onLoginSuccess={handleLoginSuccess} />
           </PublicAuthLazyWrapper>
@@ -1144,7 +1142,7 @@ function AppContent() {
         <Route 
           path="website-content" 
           element={
-            <AdminRouteGuard requiredPermission="announcements.edit" moduleName="Website Copy Editing" requiredScope="Publicity & Editorial Desk">
+            <AdminRouteGuard requiredPermission="website.editCopy" moduleName="Website Copy Editing" requiredScope="Publicity Coordinator">
               <AdminLazyWrapper message="Loading website copy editor...">
                 <AdminWebsiteContentEditor />
               </AdminLazyWrapper>
@@ -1234,9 +1232,11 @@ function AppContent() {
         <Route 
           path="analytics" 
           element={
-            <AdminLazyWrapper message="Loading presidential analytics...">
-              <AdminPresidentAnalytics />
-            </AdminLazyWrapper>
+            <AdminRouteGuard requiredPermission="analytics.view" moduleName="Fellowship Analytics & Overview" requiredScope="President / Executive">
+              <AdminLazyWrapper message="Loading presidential analytics...">
+                <AdminPresidentAnalytics />
+              </AdminLazyWrapper>
+            </AdminRouteGuard>
           } 
         />
         <Route 
@@ -1300,9 +1300,15 @@ function AppContent() {
         <Route 
           path="settings" 
           element={
-            <AdminLazyWrapper message="Loading admin preferences...">
-              <AdminSettings />
-            </AdminLazyWrapper>
+            <AdminRouteGuard
+              disallowedRoles={['President / Executive']}
+              moduleName="Platform Settings & Configuration"
+              requiredScope="Technical Administration & Operations"
+            >
+              <AdminLazyWrapper message="Loading admin preferences...">
+                <AdminSettings />
+              </AdminLazyWrapper>
+            </AdminRouteGuard>
           } 
         />
       </Route>

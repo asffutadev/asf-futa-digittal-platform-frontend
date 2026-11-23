@@ -17,6 +17,13 @@ export default defineConfig(() => {
       strictPort: true,
       hmr: process.env.DISABLE_HMR !== 'true',
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
+      proxy: {
+        '/api': {
+          target: 'https://asf-digital-platform-backend.onrender.com',
+          changeOrigin: true,
+          secure: false,
+        },
+      },
     },
   };
 });

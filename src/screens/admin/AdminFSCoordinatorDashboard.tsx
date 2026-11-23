@@ -248,7 +248,7 @@ export const AdminFSCoordinatorDashboard: React.FC = () => {
                   Pending Admission Applications
                 </h2>
                 <p className="text-xs text-[#52525B]">
-                  Live applications awaiting coordinator review (`GET /api/fs/admissions/admin`)
+                  Live applications awaiting coordinator review
                 </p>
               </div>
               <button
@@ -316,7 +316,7 @@ export const AdminFSCoordinatorDashboard: React.FC = () => {
                   Recent Enrolled Students
                 </h2>
                 <p className="text-xs text-[#52525B]">
-                  Live roster (`GET /api/fs/students`)
+                  Enrolled Fellowship School students
                 </p>
               </div>
               <button
@@ -381,7 +381,7 @@ export const AdminFSCoordinatorDashboard: React.FC = () => {
                   Global FS Study Manual
                 </h2>
                 <p className="text-[11px] text-[#52525B]">
-                  Single global PDF manual (`POST /api/fs/manual` & `GET /api/fs/manual`)
+                  Authoritative Fellowship School study guide (PDF)
                 </p>
               </div>
             </div>

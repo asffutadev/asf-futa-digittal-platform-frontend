@@ -23,7 +23,9 @@ import {
   HelpCircle,
   Settings,
   Wifi,
-  ChevronRight
+  ChevronRight,
+  Loader2,
+  AlertCircle
 } from 'lucide-react';
 import { UserProfile } from '../types';
 import { isAuthorizedAdminRole, resolveAdminPortalRoles } from '../types/adminTypes';
@@ -32,7 +34,7 @@ interface NavigationDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   currentUser: UserProfile | null;
-  onLogout: () => void;
+  onLogout: () => Promise<void> | void;
 }
 
 interface NavItem {
@@ -72,9 +74,29 @@ export default function NavigationDrawer({
   const navigate = useNavigate();
   const location = useLocation();
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState('');
   const panelRef = useRef<HTMLDivElement>(null);
   const previousActiveElementRef = useRef<HTMLElement | null>(null);
+  const isMountedRef = useRef(true);
+  const logoutInFlightRef = useRef(false);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setShowLogoutConfirm(false);
+      setLogoutError(null);
+      setIsLoggingOut(false);
+      logoutInFlightRef.current = false;
+    }
+  }, [isOpen]);
 
   // Manage keyboard focus trap, escape dismissal, and restore focus on close
   useEffect(() => {
@@ -86,6 +108,10 @@ export default function NavigationDrawer({
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (logoutInFlightRef.current) {
+          e.preventDefault();
+          return;
+        }
         e.preventDefault();
         onClose();
         return;
@@ -147,21 +173,46 @@ export default function NavigationDrawer({
   const resolvedAdminRoles = resolveAdminPortalRoles(currentUser);
   const hasAdminAccess = resolvedAdminRoles.length > 0;
 
+  const safeClose = () => {
+    if (logoutInFlightRef.current) return;
+    onClose();
+  };
+
   const handleNavClick = (path: string) => {
+    if (logoutInFlightRef.current) return;
     navigate(path);
     onClose();
   };
 
   const handleAdminClick = () => {
+    if (logoutInFlightRef.current) return;
     navigate('/admin/dashboard');
     onClose();
   };
 
-  const confirmLogout = () => {
-    onLogout();
-    onClose();
-    setShowLogoutConfirm(false);
-    navigate('/');
+  const confirmLogout = async () => {
+    if (logoutInFlightRef.current) return;
+    logoutInFlightRef.current = true;
+    setIsLoggingOut(true);
+    setLogoutError(null);
+
+    try {
+      await Promise.resolve(onLogout());
+      if (!isMountedRef.current) return;
+      setShowLogoutConfirm(false);
+      onClose();
+      navigate('/');
+    } catch (err: any) {
+      if (!isMountedRef.current) return;
+      setLogoutError(
+        err?.message || 'Unable to sign out right now. Your session may still be active. Please try again.'
+      );
+    } finally {
+      logoutInFlightRef.current = false;
+      if (isMountedRef.current) {
+        setIsLoggingOut(false);
+      }
+    }
   };
 
   // Structured and logically grouped navigation sections
@@ -206,7 +257,7 @@ const navSections: NavSection[] = [
       {/* Backdrop overlay */}
       <div 
         className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity duration-300" 
-        onClick={onClose}
+        onClick={safeClose}
         id="drawer-backdrop"
       ></div>
 
@@ -231,8 +282,9 @@ const navSections: NavSection[] = [
 
           {/* Close button with minimum 44x44px target */}
           <button
-            onClick={onClose}
-            className="absolute right-3 top-3 w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-black/15 hover:bg-white/20 active:scale-95 text-white/90 hover:text-white transition-all z-10 cursor-pointer border border-white/10 focus-visible:outline-2 focus-visible:outline-white"
+            onClick={safeClose}
+            disabled={isLoggingOut}
+            className="absolute right-3 top-3 w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-black/15 hover:bg-white/20 active:scale-95 text-white/90 hover:text-white transition-all z-10 cursor-pointer border border-white/10 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-50 disabled:cursor-not-allowed"
             aria-label="Close navigation drawer"
             id="drawer-close-btn"
           >
@@ -357,17 +409,43 @@ const navSections: NavSection[] = [
               <p className="text-xs text-[var(--color-text-primary)] font-semibold text-center">
                 Are you sure you want to sign out?
               </p>
+              {logoutError && (
+                <div
+                  role="alert"
+                  id="drawer-logout-error"
+                  className="flex items-start gap-2 rounded-lg bg-white border border-red-200 px-2.5 py-2 text-[11px] text-red-800"
+                >
+                  <AlertCircle className="w-3.5 h-3.5 text-red-600 shrink-0 mt-0.5" />
+                  <span>{logoutError}</span>
+                </div>
+              )}
               <div className="flex gap-2">
                 <button
                   onClick={confirmLogout}
-                  className="flex-1 min-h-[44px] px-3 py-2.5 bg-[var(--color-error)] hover:bg-red-700 active:scale-95 text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer flex items-center justify-center focus-visible:outline-2 focus-visible:outline-[var(--color-error)]"
+                  disabled={isLoggingOut}
+                  aria-busy={isLoggingOut}
+                  className="flex-1 min-h-[44px] px-3 py-2.5 bg-[var(--color-error)] hover:bg-red-700 active:scale-95 text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-1.5 focus-visible:outline-2 focus-visible:outline-[var(--color-error)] disabled:opacity-60 disabled:cursor-not-allowed"
                   id="drawer-logout-confirm"
                 >
-                  Yes, Sign Out
+                  {isLoggingOut ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Signing Out...</span>
+                    </>
+                  ) : logoutError ? (
+                    <span>Retry Sign Out</span>
+                  ) : (
+                    <span>Yes, Sign Out</span>
+                  )}
                 </button>
                 <button
-                  onClick={() => setShowLogoutConfirm(false)}
-                  className="flex-1 min-h-[44px] px-3 py-2.5 bg-white border border-[var(--color-border)] text-[var(--color-text-secondary)] hover:bg-black/5 text-xs font-medium rounded-xl transition-colors cursor-pointer flex items-center justify-center focus-visible:outline-2 focus-visible:outline-[var(--color-primary)]"
+                  onClick={() => {
+                    if (isLoggingOut) return;
+                    setShowLogoutConfirm(false);
+                    setLogoutError(null);
+                  }}
+                  disabled={isLoggingOut}
+                  className="flex-1 min-h-[44px] px-3 py-2.5 bg-white border border-[var(--color-border)] text-[var(--color-text-secondary)] hover:bg-black/5 text-xs font-medium rounded-xl transition-colors cursor-pointer flex items-center justify-center focus-visible:outline-2 focus-visible:outline-[var(--color-primary)] disabled:opacity-60 disabled:cursor-not-allowed"
                   id="drawer-logout-cancel"
                 >
                   Cancel
@@ -376,7 +454,10 @@ const navSections: NavSection[] = [
             </div>
           ) : (
             <button
-              onClick={() => setShowLogoutConfirm(true)}
+              onClick={() => {
+                setLogoutError(null);
+                setShowLogoutConfirm(true);
+              }}
               className="w-full min-h-[44px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-red-700 hover:bg-red-50 hover:text-red-800 transition-colors border border-transparent hover:border-red-100 cursor-pointer focus-visible:outline-2 focus-visible:outline-red-700"
               id="drawer-logout-trigger"
             >
@@ -388,7 +469,13 @@ const navSections: NavSection[] = [
           <div className="text-center pt-0.5">
             <Link 
               to="/" 
-              onClick={onClose}
+              onClick={(e) => {
+                if (logoutInFlightRef.current) {
+                  e.preventDefault();
+                  return;
+                }
+                onClose();
+              }}
               className="min-h-[44px] px-3 py-2 text-[10px] text-[var(--color-text-secondary)] hover:text-[var(--color-primary)] transition-colors font-semibold tracking-wider uppercase inline-flex items-center justify-center"
             >
               Powered by ASF FUTA

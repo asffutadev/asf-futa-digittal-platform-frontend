@@ -52,6 +52,39 @@ export function sanitizeUrl(url?: string | null, fallback = '#'): string {
 }
 
 /**
+ * Safely resolves an internal post-authentication redirect path from React Router
+ * location state (e.g., `{ from: { pathname, search, hash } }`), rejecting external,
+ * protocol-relative, and auth-loop paths.
+ */
+export function resolveSafePostAuthPath(state: unknown, fallback = '/home'): string {
+  const rawFrom = (
+    state as { from?: { pathname?: string; search?: string; hash?: string } | string } | null | undefined
+  )?.from;
+
+  const candidate =
+    typeof rawFrom === 'string'
+      ? rawFrom
+      : rawFrom && typeof rawFrom === 'object' && typeof rawFrom.pathname === 'string'
+      ? `${rawFrom.pathname}${rawFrom.search || ''}${rawFrom.hash || ''}`
+      : '';
+
+  if (
+    !candidate ||
+    !candidate.startsWith('/') ||
+    candidate.startsWith('//') ||
+    candidate.startsWith('/sign-in') ||
+    candidate.startsWith('/login') ||
+    candidate.startsWith('/register') ||
+    candidate.startsWith('/welcome-back') ||
+    candidate.startsWith('/check-email')
+  ) {
+    return fallback;
+  }
+
+  return candidate;
+}
+
+/**
  * Returns security attributes for external links (rel="noopener noreferrer").
  */
 export function getSafeAnchorProps(url?: string | null, openExternalInNewTab = true) {

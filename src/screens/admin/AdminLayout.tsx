@@ -48,6 +48,7 @@ import { useDevState } from '../../dev/simulations/devState';
 import { APP_CONFIG } from '../../config/app.config';
 import { membersService } from '../../services/members/members.service';
 import { authService } from '../../services/auth/auth.service';
+import { ROUTES } from '../../config/routes.config';
 
 export interface AdminContextType {
   activeRole: AdminRole;
@@ -119,6 +120,7 @@ const sanitizeListWithIds = <T extends { id: string }>(list: T[], prefix: string
 export const AdminLayout: React.FC = () => {
   const devState = useDevState();
   const navigate = useNavigate();
+  const location = useLocation();
 
   // Perform Admin Portal Authorization Entry Guard
   // In production mode (!useMockServices), never trust cached localStorage for admin authorization prior to /api/auth/me verification.
@@ -243,30 +245,45 @@ export const AdminLayout: React.FC = () => {
 
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
 
-  // Local storage persisted Admin Content Store
+  // Local storage persisted Admin Content Store (never seed mock content in live mode)
   const [contentItems, setContentItems] = useState<AdminContentItem[]>(() => {
     try {
       const saved = localStorage.getItem('asf_admin_content');
-      const parsed = saved ? JSON.parse(saved) : initialAdminContent;
-      return sanitizeListWithIds(parsed, 'admin-item');
+      if (saved) {
+        return sanitizeListWithIds(JSON.parse(saved), 'admin-item');
+      }
+      return APP_CONFIG.features.useMockServices
+        ? sanitizeListWithIds(initialAdminContent, 'admin-item')
+        : [];
     } catch {
-      return sanitizeListWithIds(initialAdminContent, 'admin-item');
+      return APP_CONFIG.features.useMockServices
+        ? sanitizeListWithIds(initialAdminContent, 'admin-item')
+        : [];
     }
   });
 
-  // Local storage persisted Admin Members Store
+  // Local storage persisted Admin Members Store (never seed mock members in live mode)
   const [members, setMembers] = useState<AdminMember[]>(() => {
     try {
       const saved = localStorage.getItem('asf_admin_members');
-      const parsed = saved ? JSON.parse(saved) : initialAdminMembers;
-      return sanitizeListWithIds(parsed, 'user');
+      if (saved) {
+        return sanitizeListWithIds(JSON.parse(saved), 'user');
+      }
+      return APP_CONFIG.features.useMockServices
+        ? sanitizeListWithIds(initialAdminMembers, 'user')
+        : [];
     } catch {
-      return sanitizeListWithIds(initialAdminMembers, 'user');
+      return APP_CONFIG.features.useMockServices
+        ? sanitizeListWithIds(initialAdminMembers, 'user')
+        : [];
     }
   });
 
-  // Audit logs store
+  // Audit logs store (never seed mock audit logs in live mode)
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>(() => {
+    if (!APP_CONFIG.features.useMockServices) {
+      return [];
+    }
     try {
       const saved = localStorage.getItem('asf_admin_audit');
       const parsed = saved ? JSON.parse(saved) : initialAuditLogs;
@@ -276,8 +293,11 @@ export const AdminLayout: React.FC = () => {
     }
   });
 
-  // Leadership roles store
+  // Leadership roles store (never seed mock leadership roles in live mode)
   const [leadershipRoles, setLeadershipRoles] = useState<LeadershipRole[]>(() => {
+    if (!APP_CONFIG.features.useMockServices) {
+      return [];
+    }
     try {
       const saved = localStorage.getItem('asf_admin_leadership');
       const parsed = saved ? JSON.parse(saved) : initialLeadershipRoles;
@@ -293,8 +313,11 @@ export const AdminLayout: React.FC = () => {
   // Governance requests store (no localStorage or mock state persistence)
   const [governanceRequests, setGovernanceRequests] = useState<GovernanceRequest[]>([]);
 
-  // Batch 07 Stores
+  // Batch 07 Stores (strictly isolated from live mode)
   const [systemHealth, setSystemHealth] = useState<SystemHealthItem[]>(() => {
+    if (!APP_CONFIG.features.useMockServices) {
+      return [];
+    }
     try {
       const saved = localStorage.getItem('asf_admin_health');
       const parsed = saved ? JSON.parse(saved) : initialSystemHealth;
@@ -305,6 +328,9 @@ export const AdminLayout: React.FC = () => {
   });
 
   const [systemLogs, setSystemLogs] = useState<SystemLogItem[]>(() => {
+    if (!APP_CONFIG.features.useMockServices) {
+      return [];
+    }
     try {
       const saved = localStorage.getItem('asf_admin_logs');
       const parsed = saved ? JSON.parse(saved) : initialSystemLogs;
@@ -315,6 +341,19 @@ export const AdminLayout: React.FC = () => {
   });
 
   const [systemConfig, setSystemConfigState] = useState<SystemConfiguration>(() => {
+    if (!APP_CONFIG.features.useMockServices) {
+      return {
+        defaultBibleTranslation: '',
+        activeAcademicSession: '',
+        maintenanceModeActive: false,
+        allowPublicRegistration: false,
+        allowUserThemeSwitching: false,
+        autoBackupFrequency: 'Manual',
+        retentionPolicyDays: 0,
+        lastUpdated: 'Unavailable (Live backend)',
+        updatedBy: 'Live configuration endpoint not connected',
+      };
+    }
     try {
       const saved = localStorage.getItem('asf_admin_config');
       return saved ? JSON.parse(saved) : initialSystemConfig;
@@ -324,6 +363,9 @@ export const AdminLayout: React.FC = () => {
   });
 
   const [roleAssignments, setRoleAssignments] = useState<RoleAssignmentExecution[]>(() => {
+    if (!APP_CONFIG.features.useMockServices) {
+      return [];
+    }
     try {
       const saved = localStorage.getItem('asf_admin_role_exec');
       const parsed = saved ? JSON.parse(saved) : initialRoleAssignments;
@@ -397,29 +439,38 @@ export const AdminLayout: React.FC = () => {
   };
 
   useEffect(() => {
+    if (!APP_CONFIG.features.useMockServices) return;
     localStorage.setItem('asf_admin_content', JSON.stringify(contentItems));
   }, [contentItems]);
 
   useEffect(() => {
+    if (!APP_CONFIG.features.useMockServices) return;
     localStorage.setItem('asf_admin_members', JSON.stringify(members));
   }, [members]);
 
-  // When connected to the backend for non-President admin roles that use /api/members
+  // When connected to the backend for authorized non-President admin roles that have members.view
+  const canViewMembersDirectory = Boolean(effectivePermissions['members.view']);
   useEffect(() => {
+    if (!APP_CONFIG.features.useMockServices && !isVerifyingSession && !canViewMembersDirectory) {
+      setMembers([]);
+      return;
+    }
+
     if (
       !APP_CONFIG.features.useMockServices &&
       !isVerifyingSession &&
       hasAnyAdminRole &&
+      canViewMembersDirectory &&
       activeRole !== 'President / Executive'
     ) {
       membersService.getMembers({ limit: 100 })
         .then(result => {
           const memberList = result?.data || (result as any)?.members;
-          if (Array.isArray(memberList) && memberList.length > 0) {
+          if (Array.isArray(memberList)) {
             const backendMembers: AdminMember[] = memberList.map((m: any) => ({
               id: m.id,
               name: m.name || m.fullName || `${m.firstName || ''} ${m.lastName || ''}`.trim() || m.email,
-              email: m.email,
+              email: m.email || '',
               phone: m.phone || '',
               role: (m.role || m.roles?.[0] || 'Member') as any,
               level: m.level || m.academicLevel || '100L',
@@ -437,29 +488,35 @@ export const AdminLayout: React.FC = () => {
           console.warn('Real backend members fetch error in AdminLayout:', err);
         });
     }
-  }, [activeRole, isVerifyingSession, hasAnyAdminRole]);
+  }, [activeRole, isVerifyingSession, hasAnyAdminRole, canViewMembersDirectory]);
 
   useEffect(() => {
+    if (!APP_CONFIG.features.useMockServices) return;
     localStorage.setItem('asf_admin_audit', JSON.stringify(auditLogs));
   }, [auditLogs]);
 
   useEffect(() => {
+    if (!APP_CONFIG.features.useMockServices) return;
     localStorage.setItem('asf_admin_leadership', JSON.stringify(leadershipRoles));
   }, [leadershipRoles]);
 
   useEffect(() => {
+    if (!APP_CONFIG.features.useMockServices) return;
     localStorage.setItem('asf_admin_health', JSON.stringify(systemHealth));
   }, [systemHealth]);
 
   useEffect(() => {
+    if (!APP_CONFIG.features.useMockServices) return;
     localStorage.setItem('asf_admin_logs', JSON.stringify(systemLogs));
   }, [systemLogs]);
 
   useEffect(() => {
+    if (!APP_CONFIG.features.useMockServices) return;
     localStorage.setItem('asf_admin_config', JSON.stringify(systemConfig));
   }, [systemConfig]);
 
   useEffect(() => {
+    if (!APP_CONFIG.features.useMockServices) return;
     localStorage.setItem('asf_admin_role_exec', JSON.stringify(roleAssignments));
   }, [roleAssignments]);
 
@@ -896,9 +953,9 @@ export const AdminLayout: React.FC = () => {
     );
   }
 
-  // If unauthenticated (no userSession and no dev simulation), redirect to login
+  // If unauthenticated (no userSession and no dev simulation), redirect to sign-in
   if (!userSession && !simulatedRole) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to={ROUTES.SIGN_IN} state={{ from: location }} replace />;
   }
 
   // If user session has no authorized admin roles, OR if activeRole is not an authorized admin role:

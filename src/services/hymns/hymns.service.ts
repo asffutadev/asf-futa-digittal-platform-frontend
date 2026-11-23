@@ -9,27 +9,67 @@ import { HYMN_API_ENDPOINTS, parseHymnReference } from '../../config/hymns.confi
 import { APP_CONFIG } from '../../config/app.config';
 import { apiClient } from '../api/client';
 
+function isHymnFallbackError(err: any): boolean {
+  if (!err) return false;
+  if (err.statusCode === 404 || err.statusCode === 401) return true;
+  if (err.code === 'NO_SESSION' || err.code === 'UNAUTHENTICATED') return true;
+  if (err.code === 'NETWORK_ERROR' && typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return true;
+  }
+  return false;
+}
+
+function filterLocalHymns(params?: HymnFilterParams): HymnItem[] {
+  let result = [...mockHymns];
+
+  if (params?.query && params.query.trim()) {
+    result = localSearchHymns(params.query.trim(), result);
+  }
+
+  if (params?.category && params.category !== 'All') {
+    result = result.filter(h => h.category.toLowerCase() === params.category!.toLowerCase());
+  }
+
+  if (params?.onlyToday) {
+    result = result.filter(h => h.isTodayService);
+  }
+
+  return result;
+}
+
+function findLocalHymnById(id: string): HymnItem | null {
+  const cleanId = id.trim().toLowerCase();
+  let hymn = mockHymns.find(h => h.id.toLowerCase() === cleanId);
+  if (hymn) return hymn;
+
+  const parsed = parseHymnReference(id);
+  if (parsed) {
+    hymn = mockHymns.find(h => h.number === parsed.number || h.id === parsed.id);
+    if (hymn) return hymn;
+  }
+  return null;
+}
+
+function findLocalHymnByNumber(numVal: number): HymnItem | null {
+  return mockHymns.find(h => h.number === numVal) || null;
+}
+
+function getLocalCategories(): string[] {
+  const categories = Array.from(new Set(mockHymns.map(h => h.category)));
+  return categories.sort();
+}
+
+function getLocalTodayHymn(): HymnItem | null {
+  return mockHymns.find(h => h.isTodayService) || mockHymns[0] || null;
+}
+
 export const hymnsService = {
   /**
    * Fetch a list of hymns, optionally filtered by search query, category, or flags.
    */
   async getHymns(params?: HymnFilterParams): Promise<HymnItem[]> {
     if (APP_CONFIG.features.useMockServices) {
-      let result = [...mockHymns];
-
-      if (params?.query && params.query.trim()) {
-        result = localSearchHymns(params.query.trim(), result);
-      }
-
-      if (params?.category && params.category !== 'All') {
-        result = result.filter(h => h.category.toLowerCase() === params.category!.toLowerCase());
-      }
-
-      if (params?.onlyToday) {
-        result = result.filter(h => h.isTodayService);
-      }
-
-      return result;
+      return filterLocalHymns(params);
     }
 
     const queryParams = new URLSearchParams();
@@ -38,8 +78,24 @@ export const hymnsService = {
     if (params?.onlyToday) queryParams.set('today', 'true');
 
     const url = `${HYMN_API_ENDPOINTS.LIST}${queryParams.toString() ? `?${queryParams.toString()}` : ''}`;
-    const res = await apiClient.get<HymnItem[]>(url);
-    return res.data;
+    try {
+      const res = await apiClient.get<HymnItem[] | { hymns?: HymnItem[]; data?: HymnItem[] }>(url);
+      if (Array.isArray(res.data)) {
+        return res.data;
+      }
+      if (res.data && Array.isArray((res.data as any).hymns)) {
+        return (res.data as any).hymns;
+      }
+      if (res.data && Array.isArray((res.data as any).data)) {
+        return (res.data as any).data;
+      }
+      return [];
+    } catch (err: any) {
+      if (isHymnFallbackError(err)) {
+        return filterLocalHymns(params);
+      }
+      throw err;
+    }
   },
 
   /**
@@ -47,22 +103,18 @@ export const hymnsService = {
    */
   async getHymnById(id: string): Promise<HymnItem | null> {
     if (APP_CONFIG.features.useMockServices) {
-      const cleanId = id.trim().toLowerCase();
-      // Try exact ID match
-      let hymn = mockHymns.find(h => h.id.toLowerCase() === cleanId);
-      if (hymn) return hymn;
-
-      // Try numeric match
-      const parsed = parseHymnReference(id);
-      if (parsed) {
-        hymn = mockHymns.find(h => h.number === parsed.number || h.id === parsed.id);
-        if (hymn) return hymn;
-      }
-      return null;
+      return findLocalHymnById(id);
     }
 
-    const res = await apiClient.get<HymnItem>(HYMN_API_ENDPOINTS.DETAIL(id));
-    return res.data;
+    try {
+      const res = await apiClient.get<HymnItem>(HYMN_API_ENDPOINTS.DETAIL(id));
+      return res.data || null;
+    } catch (err: any) {
+      if (isHymnFallbackError(err)) {
+        return findLocalHymnById(id);
+      }
+      throw err;
+    }
   },
 
   /**
@@ -73,11 +125,18 @@ export const hymnsService = {
     if (isNaN(numVal)) return null;
 
     if (APP_CONFIG.features.useMockServices) {
-      return mockHymns.find(h => h.number === numVal) || null;
+      return findLocalHymnByNumber(numVal);
     }
 
-    const res = await apiClient.get<HymnItem>(HYMN_API_ENDPOINTS.BY_NUMBER(numVal));
-    return res.data;
+    try {
+      const res = await apiClient.get<HymnItem>(HYMN_API_ENDPOINTS.BY_NUMBER(numVal));
+      return res.data || null;
+    } catch (err: any) {
+      if (isHymnFallbackError(err)) {
+        return findLocalHymnByNumber(numVal);
+      }
+      throw err;
+    }
   },
 
   /**
@@ -98,8 +157,21 @@ export const hymnsService = {
       return localSearchHymns(query, mockHymns);
     }
 
-    const res = await apiClient.get<HymnItem[]>(HYMN_API_ENDPOINTS.SEARCH(query));
-    return res.data;
+    try {
+      const res = await apiClient.get<HymnItem[] | { hymns?: HymnItem[] }>(HYMN_API_ENDPOINTS.SEARCH(query));
+      if (Array.isArray(res.data)) {
+        return res.data;
+      }
+      if (res.data && Array.isArray((res.data as any).hymns)) {
+        return (res.data as any).hymns;
+      }
+      return [];
+    } catch (err: any) {
+      if (isHymnFallbackError(err)) {
+        return localSearchHymns(query, mockHymns);
+      }
+      throw err;
+    }
   },
 
   /**
@@ -107,12 +179,18 @@ export const hymnsService = {
    */
   async getCategories(): Promise<string[]> {
     if (APP_CONFIG.features.useMockServices) {
-      const categories = Array.from(new Set(mockHymns.map(h => h.category)));
-      return categories.sort();
+      return getLocalCategories();
     }
 
-    const res = await apiClient.get<string[]>(HYMN_API_ENDPOINTS.CATEGORIES);
-    return res.data;
+    try {
+      const res = await apiClient.get<string[]>(HYMN_API_ENDPOINTS.CATEGORIES);
+      return Array.isArray(res.data) ? res.data : [];
+    } catch (err: any) {
+      if (isHymnFallbackError(err)) {
+        return getLocalCategories();
+      }
+      throw err;
+    }
   },
 
   /**
@@ -138,11 +216,18 @@ export const hymnsService = {
    */
   async getTodayHymn(): Promise<HymnItem | null> {
     if (APP_CONFIG.features.useMockServices) {
-      return mockHymns.find(h => h.isTodayService) || mockHymns[0] || null;
+      return getLocalTodayHymn();
     }
 
-    const res = await apiClient.get<HymnItem>(HYMN_API_ENDPOINTS.TODAY);
-    return res.data;
+    try {
+      const res = await apiClient.get<HymnItem>(HYMN_API_ENDPOINTS.TODAY);
+      return res.data || null;
+    } catch (err: any) {
+      if (isHymnFallbackError(err)) {
+        return getLocalTodayHymn();
+      }
+      throw err;
+    }
   },
 
   /**

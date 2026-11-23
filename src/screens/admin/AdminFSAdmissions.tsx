@@ -106,9 +106,10 @@ export const AdminFSAdmissions: React.FC = () => {
     setReviewSuccess(null);
 
     try {
+      const action = reviewDecision === 'Approved' ? 'approve' : 'reject';
       const updated = await fsService.reviewAdmission(selectedApplication.id, {
-        status: reviewDecision,
-        classId: reviewDecision === 'Approved' ? trimmedClassId : undefined,
+        action,
+        classId: action === 'approve' ? trimmedClassId : undefined,
         reviewNotes: reviewNotes.trim() || undefined,
       });
 

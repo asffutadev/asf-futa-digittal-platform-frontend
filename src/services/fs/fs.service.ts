@@ -7,6 +7,7 @@ import {
   FSMaterial, 
   FSAdmission, 
   FSAdmissionAdminView, 
+  FSAdmissionReviewAction,
   ApplyFSAdmissionPayload,
   ReviewFSAdmissionPayload,
   FSManualUploadResult,
@@ -68,7 +69,25 @@ let mockTeacherAssignmentsStore: FSTeacherAssignment[] = [
   },
 ];
 
-function normalizeFSClass(raw: any): FSClass {
+export function resolveFSClassIsActive(raw: any): boolean {
+  if (typeof raw?.isActive === 'boolean') {
+    return raw.isActive;
+  }
+
+  if (typeof raw?.status === 'string') {
+    const normalizedStatus = raw.status.trim().toLowerCase();
+    if (normalizedStatus === 'active') {
+      return true;
+    }
+    if (normalizedStatus === 'archived') {
+      return false;
+    }
+  }
+
+  return false;
+}
+
+export function normalizeFSClass(raw: any): FSClass {
   return {
     id: String(raw?.id ?? ''),
     name: String(raw?.name ?? ''),
@@ -77,7 +96,7 @@ function normalizeFSClass(raw: any): FSClass {
     semester: raw?.semester ?? undefined,
     teacherCap: raw?.teacherCap !== undefined ? raw.teacherCap : (raw?.teacher_cap !== undefined ? raw.teacher_cap : undefined),
     description: raw?.description ?? null,
-    isActive: typeof raw?.isActive === 'boolean' ? raw.isActive : Boolean(raw?.status === 'Active' || raw?.isActive !== false),
+    isActive: resolveFSClassIsActive(raw),
     createdBy: raw?.createdBy ?? null,
     createdAt: String(raw?.createdAt ?? new Date().toISOString()),
     updatedAt: raw?.updatedAt ? String(raw.updatedAt) : undefined,
@@ -180,7 +199,7 @@ export const fsService = {
   /**
    * Review FS Admission Application (Vice President / FS Coordinator)
    * PATCH /api/fs/admissions/admin/:id/review
-   * Payload: { status: 'Approved' | 'Rejected', classId?: string, reviewNotes?: string }
+   * Payload: { action: 'approve' | 'reject', classId?: string, reviewNotes?: string }
    */
   async reviewAdmission(id: string, payload: ReviewFSAdmissionPayload): Promise<FSAdmission> {
     if (APP_CONFIG.features.useMockServices) {
@@ -188,8 +207,8 @@ export const fsService = {
         id,
         userId: `usr-${id}`,
         testimony: null,
-        status: payload.status,
-        assignedClassId: payload.status === 'Approved' ? (payload.classId || null) : null,
+        status: payload.action === 'approve' ? 'Approved' : 'Rejected',
+        assignedClassId: payload.action === 'approve' ? (payload.classId || null) : null,
         reviewedBy: 'vp-mock',
         reviewedAt: new Date().toISOString(),
         reviewNotes: payload.reviewNotes || null,
@@ -199,13 +218,13 @@ export const fsService = {
     }
 
     const body: {
-      status: 'Approved' | 'Rejected';
+      action: FSAdmissionReviewAction;
       classId?: string;
       reviewNotes?: string;
     } = {
-      status: payload.status,
+      action: payload.action,
     };
-    if (payload.status === 'Approved' && payload.classId) {
+    if (payload.action === 'approve' && payload.classId) {
       body.classId = payload.classId.trim();
     }
     if (payload.reviewNotes && payload.reviewNotes.trim().length > 0) {

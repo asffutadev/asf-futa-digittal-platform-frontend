@@ -6,6 +6,8 @@
 import React, { useState, useEffect } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { AdminContextType } from './AdminLayout';
+import { AdminAccessDenied } from './AdminAccessDenied';
+import { APP_CONFIG } from '../../config/app.config';
 import { ROLE_PERMISSIONS_MATRIX } from '../../data/adminData';
 import { academicSessionsService } from '../../services/academicSessions/academicSessions.service';
 import { AcademicSession } from '../../types/academicSession';
@@ -38,12 +40,13 @@ import {
 
 export const AdminSettings: React.FC = () => {
   const { activeRole, contentItems, members, hasPermission, addAuditLog } = useOutletContext<AdminContextType>();
+  const isMockMode = APP_CONFIG.features.useMockServices;
 
-  // Determine allowed setting tabs based on effective permissions
-  const canAccessGeneral = hasPermission('system.configuration.view') || hasPermission('governance.view') || hasPermission('leadership.view');
-  const canAccessAcademicSessions = hasPermission('system.academicSessions.manage') || activeRole === 'President / Executive' || activeRole === 'General Secretary' || activeRole === 'Technical Administrator';
-  const canAccessWorkflow = hasPermission('governance.view') || hasPermission('system.configuration.view');
-  const canAccessRoles = hasPermission('leadership.view') || hasPermission('governance.view');
+  // Determine allowed setting tabs strictly from authoritative configuration/domain permissions
+  const canAccessGeneral = hasPermission('system.configuration.view');
+  const canAccessAcademicSessions = hasPermission('system.academicSessions.manage');
+  const canAccessWorkflow = hasPermission('system.configuration.view');
+  const canAccessRoles = hasPermission('system.technicalAdmin') || hasPermission('system.configuration.view');
   const canAccessDistribution = hasPermission('announcements.view') || hasPermission('bibleStudy.view') || hasPermission('system.configuration.view');
   const canAccessBackup = hasPermission('system.technicalAdmin') || hasPermission('system.configuration.edit') || hasPermission('system.dataBackup');
 
@@ -51,10 +54,10 @@ export const AdminSettings: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<SettingTab>('Personal');
   
-  // Settings Form State
-  const [fellowshipName, setFellowshipName] = useState('Anglican Students\' Fellowship (ASF FUTA)');
-  const [semesterTheme, setSemesterTheme] = useState('Arise, Shine! For thy light is come.');
-  const [academicSession, setAcademicSession] = useState('2025/2026 Session');
+  // Settings Form State (never hardcode academic session strings in live mode)
+  const [fellowshipName, setFellowshipName] = useState("Anglican Students' Fellowship (ASF FUTA)");
+  const [semesterTheme, setSemesterTheme] = useState(isMockMode ? 'Arise, Shine! For thy light is come.' : '');
+  const [academicSession, setAcademicSession] = useState(isMockMode ? '2025/2026 Session' : '');
   const [requireTwoStepReview, setRequireTwoStepReview] = useState(true);
   const [defaultBibleVersion, setDefaultBibleVersion] = useState('KJV');
   const [availableTranslations, setAvailableTranslations] = useState<BibleVersion[]>([
@@ -81,8 +84,10 @@ export const AdminSettings: React.FC = () => {
 
   // Academic Sessions Management State
   const [sessions, setSessions] = useState<AcademicSession[]>([]);
+  const [activeSessionSummary, setActiveSessionSummary] = useState<AcademicSession | null>(null);
   const [isLoadingSessions, setIsLoadingSessions] = useState(false);
   const [sessionError, setSessionError] = useState<string | null>(null);
+  const [isSessionsListForbidden, setIsSessionsListForbidden] = useState(false);
   const [sessionSuccess, setSessionSuccess] = useState<string | null>(null);
 
   // Create Session Form State
@@ -99,21 +104,43 @@ export const AdminSettings: React.FC = () => {
   const fetchSessions = async () => {
     setIsLoadingSessions(true);
     setSessionError(null);
+    setIsSessionsListForbidden(false);
     try {
-      const data = await academicSessionsService.getAcademicSessions();
-      setSessions(data);
+      const [listRes, activeRes] = await Promise.allSettled([
+        academicSessionsService.getAcademicSessions(),
+        academicSessionsService.getActiveSession(),
+      ]);
+
+      if (activeRes.status === 'fulfilled') {
+        setActiveSessionSummary(activeRes.value);
+      }
+
+      if (listRes.status === 'fulfilled') {
+        setSessions(listRes.value);
+      } else {
+        const err = listRes.reason;
+        setSessions([]);
+        if (err?.statusCode === 403 || err?.code === 'PERMISSION_DENIED') {
+          setIsSessionsListForbidden(true);
+          setSessionError(
+            'Backend permission required (403 PERMISSION_DENIED): Full academic session list and progression management are currently restricted by the backend for this account.'
+          );
+        } else {
+          setSessionError(err?.message || 'Failed to load academic sessions');
+        }
+      }
     } catch (err: any) {
-      setSessionError(err.message || 'Failed to load academic sessions');
+      setSessionError(err?.message || 'Failed to load academic sessions');
     } finally {
       setIsLoadingSessions(false);
     }
   };
 
   useEffect(() => {
-    if (activeTab === 'AcademicSessions') {
+    if (activeTab === 'AcademicSessions' && canAccessAcademicSessions) {
       fetchSessions();
     }
-  }, [activeTab]);
+  }, [activeTab, canAccessAcademicSessions]);
 
   const handleCreateSession = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -211,6 +238,16 @@ export const AdminSettings: React.FC = () => {
     a.click();
   };
 
+  if (activeRole === 'President / Executive') {
+    return (
+      <AdminAccessDenied
+        activeRole={activeRole}
+        moduleName="Platform Settings & Configuration"
+        requiredScope="Technical Administration & Operations"
+      />
+    );
+  }
+
   return (
     <div className="max-w-4xl mx-auto space-y-6 pb-12" id="admin-settings-screen">
       
@@ -218,20 +255,29 @@ export const AdminSettings: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E4E4E7] pb-4">
         <div>
           <h1 className="text-xl sm:text-2xl font-serif font-bold text-[#18181B] tracking-tight">
-            Settings & Governance
+            Settings & Platform Operations
           </h1>
           <p className="text-xs sm:text-sm text-[#52525B] mt-0.5">
             Personal preferences and platform configuration scoped to your active permissions ({activeRole}).
           </p>
         </div>
 
-        <button
-          onClick={handleSaveSettings}
-          className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#5B0617] hover:bg-[#7A1F2B] text-white text-xs sm:text-sm font-semibold transition-all shadow-sm"
-        >
-          <Save className="w-4 h-4" />
-          <span>Save Changes</span>
-        </button>
+        {isMockMode ? (
+          <button
+            onClick={handleSaveSettings}
+            className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#5B0617] hover:bg-[#7A1F2B] text-white text-xs sm:text-sm font-semibold transition-all shadow-sm"
+          >
+            <Save className="w-4 h-4" />
+            <span>Save Changes</span>
+          </button>
+        ) : (
+          <span
+            className="px-3 py-1.5 rounded-xl bg-[#FAF8F5] border border-[#E4E4E7] text-[11px] font-semibold text-[#52525B]"
+            id="settings-live-persistence-note"
+          >
+            Live persistence enabled for Academic Sessions
+          </span>
+        )}
       </div>
 
       {savedSuccess && (
@@ -415,7 +461,7 @@ export const AdminSettings: React.FC = () => {
             )}
 
             {sessionError && (
-              <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-medium flex items-center justify-between gap-2 animate-in fade-in" id="academic-session-error-banner">
+              <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-medium flex items-center justify-between gap-2 animate-in fade-in" id="academic-session-error-banner" role="alert">
                 <div className="flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
                   <span>{sessionError}</span>
@@ -424,7 +470,24 @@ export const AdminSettings: React.FC = () => {
               </div>
             )}
 
+            {activeSessionSummary && (
+              <div className="p-4 bg-[#FAF8F5] border border-[#E4E4E7] rounded-xl flex items-center justify-between gap-3 text-xs">
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#52525B] block">
+                    Current Active Session (Authoritative)
+                  </span>
+                  <span className="font-bold text-sm text-[#18181B]">
+                    {activeSessionSummary.name || activeSessionSummary.id}
+                  </span>
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px] uppercase tracking-wider">
+                  {activeSessionSummary.status || 'active'}
+                </span>
+              </div>
+            )}
+
             {/* Create Academic Session Form */}
+            {!isSessionsListForbidden && (
             <div className="bg-white rounded-2xl border border-[#E4E4E7] p-5 sm:p-6 shadow-sm space-y-4">
               <h2 className="font-serif font-bold text-base text-[#18181B] border-b border-[#E4E4E7] pb-3 flex items-center gap-2">
                 <Calendar className="w-4 h-4 text-[#5B0617]" />
@@ -514,6 +577,7 @@ export const AdminSettings: React.FC = () => {
                 </button>
               </form>
             </div>
+            )}
 
             {/* Academic Sessions Registry */}
             <div className="bg-white rounded-2xl border border-[#E4E4E7] p-5 sm:p-6 shadow-sm space-y-4">
@@ -680,6 +744,12 @@ export const AdminSettings: React.FC = () => {
             Fellowship Platform Identity
           </h2>
 
+          {!isMockMode && (
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+              Platform-wide metadata editing is read-only in live mode; no global settings persistence endpoint is active. Use the Academic Sessions & Progression tab for live session management.
+            </div>
+          )}
+
           <div className="space-y-4 text-xs">
             <div className="space-y-1">
               <label className="font-semibold text-[#18181B]">Fellowship Official Title</label>
@@ -687,6 +757,7 @@ export const AdminSettings: React.FC = () => {
                 type="text"
                 value={fellowshipName}
                 onChange={(e) => setFellowshipName(e.target.value)}
+                readOnly={!isMockMode}
                 className="w-full p-2.5 rounded-xl bg-[#FAF8F5] border border-[#E4E4E7] text-xs font-medium text-[#18181B]"
               />
             </div>
@@ -695,8 +766,9 @@ export const AdminSettings: React.FC = () => {
               <label className="font-semibold text-[#18181B]">Active Semester Theme</label>
               <input
                 type="text"
-                value={semesterTheme}
+                value={semesterTheme || (isMockMode ? '' : 'Managed via live website content')}
                 onChange={(e) => setSemesterTheme(e.target.value)}
+                readOnly={!isMockMode}
                 className="w-full p-2.5 rounded-xl bg-[#FAF8F5] border border-[#E4E4E7] font-serif font-bold text-[#5B0617] text-sm"
               />
             </div>
@@ -705,8 +777,9 @@ export const AdminSettings: React.FC = () => {
               <label className="font-semibold text-[#18181B]">Academic Session / Calendar Year</label>
               <input
                 type="text"
-                value={academicSession}
+                value={academicSession || activeSessionSummary?.id || (isMockMode ? '' : 'Managed via Academic Sessions tab')}
                 onChange={(e) => setAcademicSession(e.target.value)}
+                readOnly={!isMockMode}
                 className="w-full p-2.5 rounded-xl bg-[#FAF8F5] border border-[#E4E4E7] text-xs font-medium text-[#18181B]"
               />
             </div>

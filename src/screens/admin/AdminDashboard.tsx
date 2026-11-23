@@ -36,12 +36,16 @@ import {
   ExternalLink,
   Repeat,
   Scale,
-  Activity
+  Activity,
+  Server,
+  Sliders,
+  Terminal,
+  Info
 } from 'lucide-react';
 
 export const AdminDashboard: React.FC = () => {
   const navigate = useNavigate();
-  const { activeRole, contentItems, members, systemHealth, hasPermission } = useOutletContext<AdminContextType>();
+  const { activeRole, contentItems, members, hasPermission } = useOutletContext<AdminContextType>();
 
   // If the active role is President / Executive, render the dedicated Presidential Leadership Workspace
   if (activeRole === 'President / Executive') {
@@ -63,11 +67,175 @@ export const AdminDashboard: React.FC = () => {
     return <AdminBibleStudyDashboard />;
   }
 
-  const isGenSecRole = activeRole === 'General Secretary';
+  // Dedicated Technical Administrator workspace: never display unauthorized member/content KPIs or fabricated telemetry
+  if (
+    activeRole === 'Technical Administrator' ||
+    (!hasPermission('members.view') && !hasPermission('announcements.view') && hasPermission('system.technicalAdmin'))
+  ) {
+    const technicalModules = [
+      {
+        id: 'tech-module-health',
+        title: 'System Health & Diagnostics',
+        description: 'Inspect local infrastructure diagnostic entries and synchronization status.',
+        path: '/admin/system-health',
+        allowed: hasPermission('system.health.view'),
+        icon: Activity,
+      },
+      {
+        id: 'tech-module-logs',
+        title: 'Technical & Audit Logs',
+        description: 'Review diagnostic event records captured in the administrative console.',
+        path: '/admin/logs',
+        allowed: hasPermission('system.logs.view'),
+        icon: Terminal,
+      },
+      {
+        id: 'tech-module-config',
+        title: 'System Configuration',
+        description: 'Review platform technical settings and local maintenance configuration.',
+        path: '/admin/system-configuration',
+        allowed: hasPermission('system.configuration.view'),
+        icon: Sliders,
+      },
+      {
+        id: 'tech-module-settings',
+        title: 'Admin Preferences',
+        description: 'Review administrative workspace preferences and session settings.',
+        path: '/admin/settings',
+        allowed: hasPermission('dashboard.view'),
+        icon: ShieldCheck,
+      },
+    ].filter((mod) => mod.allowed);
 
-  // Calculate real statistics from authoritative state
+    return (
+      <div className="space-y-6 sm:space-y-8" id="admin-dashboard-screen">
+        {/* Welcome Banner */}
+        <div className="bg-[#FFFFFF] rounded-2xl border border-[#E4E4E7] p-5 sm:p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2 mb-1">
+              <span className="px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-widest bg-[#5B0617] text-white rounded">
+                TECHNICAL ADMINISTRATION
+              </span>
+              <span className="text-xs text-[#52525B] font-medium">• {activeRole}</span>
+            </div>
+            <h1 className="text-xl sm:text-2xl font-bold text-[#18181B] tracking-tight">
+              Technical Operations Workspace
+            </h1>
+            <p className="text-xs sm:text-sm text-[#52525B] mt-1 max-w-2xl">
+              Scoped to technical infrastructure diagnostics, console logs, and system configuration under the technical_head capability.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {hasPermission('system.health.view') && (
+              <button
+                onClick={() => navigate('/admin/system-health')}
+                className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#5B0617] hover:bg-[#7A1F2B] text-white text-xs font-bold transition-all shadow-sm"
+                id="tech-admin-open-health-btn"
+              >
+                <Activity className="w-4 h-4" />
+                <span>System Health</span>
+              </button>
+            )}
+            {hasPermission('system.configuration.view') && (
+              <button
+                onClick={() => navigate('/admin/system-configuration')}
+                className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-[#5B0617] text-[#5B0617] hover:bg-[#5B0617]/5 text-xs font-bold transition-all"
+                id="tech-admin-open-config-btn"
+              >
+                <Sliders className="w-4 h-4" />
+                <span>Configuration</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Truthful Technical Operational Summary */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4" id="tech-admin-summary-grid">
+          <div className="bg-white rounded-2xl border border-[#E4E4E7] p-5 shadow-xs space-y-2">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#5B0617]">
+              <ShieldCheck className="w-4 h-4" />
+              <span>Authorized Capability</span>
+            </div>
+            <div className="text-lg font-bold text-[#18181B]">technical_head</div>
+            <p className="text-xs text-[#52525B] leading-relaxed">
+              Access is restricted to technical administration modules. Member directories, executive governance, and editorial content remain isolated.
+            </p>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-[#E4E4E7] p-5 shadow-xs space-y-2">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#805600]">
+              <Server className="w-4 h-4" />
+              <span>Live Server Telemetry</span>
+            </div>
+            <div className="text-lg font-bold text-[#18181B]" id="tech-admin-telemetry-status">
+              Unavailable (Not Configured)
+            </div>
+            <p className="text-xs text-[#52525B] leading-relaxed">
+              No live backend system telemetry endpoint is connected. Live infrastructure counts are omitted rather than simulated.
+            </p>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-[#E4E4E7] p-5 shadow-xs space-y-2">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-800">
+              <Info className="w-4 h-4" />
+              <span>Authorized Modules</span>
+            </div>
+            <div className="text-lg font-bold text-[#18181B]" id="tech-admin-module-count">
+              {technicalModules.length} Console Routes
+            </div>
+            <p className="text-xs text-[#52525B] leading-relaxed">
+              Navigate directly to authorized technical administration screens below.
+            </p>
+          </div>
+        </div>
+
+        {/* Authorized Technical Module Shortcuts */}
+        <div className="bg-white rounded-2xl border border-[#E4E4E7] p-5 sm:p-6 shadow-sm space-y-4">
+          <div className="border-b border-[#E4E4E7] pb-3">
+            <h2 className="font-bold text-base sm:text-lg text-[#18181B]">
+              Technical Administration Modules
+            </h2>
+            <p className="text-xs text-[#52525B]">
+              Console diagnostics and configuration interfaces operate on local administrative state when no backend telemetry feed is configured.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {technicalModules.map((mod) => {
+              const Icon = mod.icon;
+              return (
+                <button
+                  key={mod.id}
+                  id={mod.id}
+                  onClick={() => navigate(mod.path)}
+                  className="p-4 rounded-xl bg-[#FAF8F5] border border-[#E4E4E7] hover:border-[#5B0617] hover:bg-white text-left transition-all flex items-center justify-between gap-3 group"
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-white border border-[#E4E4E7] flex items-center justify-center text-[#5B0617] shrink-0">
+                      <Icon className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="font-bold text-sm text-[#18181B] group-hover:text-[#5B0617] transition-colors">
+                        {mod.title}
+                      </h3>
+                      <p className="text-xs text-[#52525B] mt-0.5 leading-relaxed">
+                        {mod.description}
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-[#52525B] shrink-0" />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Calculate real statistics from authoritative state for other authorized general executive offices
   const publishedCount = contentItems.filter(i => i.status === 'Published').length;
-  const draftCount = contentItems.filter(i => i.status === 'Draft').length;
   const readyForReviewCount = contentItems.filter(i => i.status === 'Pending Review' || i.status === 'Approved').length;
   const needsAttentionCount = contentItems.filter(i => i.status === 'Revision Requested').length;
   const pendingItems = contentItems.filter(i => i.status === 'Pending Review' || i.status === 'Revision Requested');
