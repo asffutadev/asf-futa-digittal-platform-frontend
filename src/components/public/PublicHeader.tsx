@@ -27,9 +27,18 @@ export default function PublicHeader() {
   }, [isMenuOpen]);
 
   useEffect(() => {
-    const sectionIds = ['about', 'schedule', 'life', 'visit'];
+    const handleScroll = () => {
+      if (window.scrollY < 200) {
+        setActiveSection('');
+      }
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+
     if (typeof IntersectionObserver === 'undefined') {
-      return;
+      return () => {
+        window.removeEventListener('scroll', handleScroll);
+      };
     }
 
     const observer = new IntersectionObserver(
@@ -50,6 +59,7 @@ export default function PublicHeader() {
       }
     );
 
+    const sectionIds = ['about', 'schedule', 'life', 'visit'];
     const observeTargets = () => {
       sectionIds.forEach((id) => {
         const el = document.querySelector(`[data-section-id="${id}"]`);
@@ -59,13 +69,6 @@ export default function PublicHeader() {
 
     observeTargets();
     const timer = setTimeout(observeTargets, 500);
-
-    const handleScroll = () => {
-      if (window.scrollY < 200) {
-        setActiveSection('');
-      }
-    };
-    window.addEventListener('scroll', handleScroll, { passive: true });
 
     return () => {
       clearTimeout(timer);
@@ -93,7 +96,7 @@ export default function PublicHeader() {
 
   return (
     <>
-      <header className="bg-white/90 backdrop-blur-md w-full top-0 sticky border-b border-stone-200 flex items-center justify-between px-4 sm:px-6 lg:px-8 h-20 z-50 transition-colors shadow-sm">
+      <header className="w-full top-0 sticky bg-white/90 backdrop-blur-md border-b border-stone-200 flex items-center justify-between px-4 sm:px-6 lg:px-8 h-20 z-50 shadow-sm">
         <Link 
           to="/" 
           className="flex items-center group transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B0617] rounded-lg min-h-[44px] py-1" 
@@ -103,7 +106,7 @@ export default function PublicHeader() {
           <Logo size="sm" theme="maroon" variant="futa" />
         </Link>
         
-        {/* Mobile Menu Toggle */}
+        {/* Mobile Menu Trigger */}
         <button 
           ref={menuTriggerRef}
           type="button"
@@ -111,10 +114,10 @@ export default function PublicHeader() {
           aria-label={isMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
           aria-expanded={isMenuOpen}
           aria-controls="public-mobile-nav"
-          className="md:hidden text-stone-600 hover:bg-stone-100 p-2.5 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl active:scale-95 transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-[#5B0617]"
+          className="md:hidden p-2.5 min-w-[44px] min-h-[44px] flex items-center justify-center text-stone-700 hover:bg-stone-100 rounded-xl active:scale-95 transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-[#5B0617]" 
           onClick={() => setIsMenuOpen(!isMenuOpen)}
         >
-          {isMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+          {isMenuOpen ? <X className="w-5 h-5" aria-hidden="true" /> : <Menu className="w-5 h-5" aria-hidden="true" />}
         </button>
         
         {/* Desktop Nav */}
