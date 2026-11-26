@@ -266,6 +266,8 @@ export default function Register({ onLoginSuccess }: RegisterProps) {
                 onChange={(e) => setPassword(e.target.value)}
                 leadingIcon={Lock}
                 disabled={isLoading}
+                aria-describedby="register-password-hint"
+                aria-invalid={Boolean(error && error.toLowerCase().includes('password'))}
               />
               <p className="text-[11px] text-[var(--color-text-secondary)] pl-0.5" id="register-password-hint">
                 Password must be at least 8 characters long.
@@ -445,7 +447,12 @@ export default function Register({ onLoginSuccess }: RegisterProps) {
 
           {/* Inline Error Message */}
           {error && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-[var(--color-error)] flex items-start gap-2" id="register-error-msg">
+            <div
+              role="alert"
+              aria-live="polite"
+              className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-[var(--color-error)] flex items-start gap-2"
+              id="register-error-msg"
+            >
               <span className="font-semibold text-xs mt-0.5 border border-[var(--color-error)] rounded-full w-4 h-4 flex items-center justify-center select-none shrink-0">!</span>
               <span>{error}</span>
             </div>

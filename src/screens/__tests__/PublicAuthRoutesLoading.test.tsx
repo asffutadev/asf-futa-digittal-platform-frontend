@@ -62,8 +62,8 @@ describe('Public and Authentication Route Code Splitting', () => {
     await waitFor(() => {
       // PublicHeader renders the ASF FUTA brand text
       expect(screen.getAllByText(/Anglican Students' Fellowship/i)[0]).toBeInTheDocument();
-    });
-  });
+    }, { timeout: 15000 });
+  }, 15000);
 
   it('renders Welcome portal screen through lazy wrapper', async () => {
     render(

@@ -13,7 +13,9 @@ export interface CloudinaryTransformOptions {
   radius?: 'max' | number;
 }
 
-export type MediaPreset = 'hero' | 'card' | 'thumbnail' | 'avatar' | 'banner' | 'raw';
+export type MediaPreset = 'hero' | 'card' | 'standard' | 'thumbnail' | 'avatar' | 'banner' | 'raw';
+
+const CLOUDINARY_TRANSFORM_TOKEN_REGEX = /(^|,)(f_|q_|w_|h_|c_|g_|r_|ar_|dpr_|e_)/;
 
 export const MEDIA_CONFIG = {
   cloudinaryBaseUrl: import.meta.env.VITE_CLOUDINARY_BASE_URL || 'https://res.cloudinary.com/asf-futa/image/upload',
@@ -22,6 +24,7 @@ export const MEDIA_CONFIG = {
   presets: {
     hero: 'f_auto,q_auto,w_1200,c_fill',
     card: 'f_auto,q_auto,w_600,c_fill',
+    standard: 'w_800,f_auto,q_auto',
     thumbnail: 'f_auto,q_auto,w_300,c_thumb,g_face',
     avatar: 'f_auto,q_auto,w_150,h_150,c_fill,g_face,r_max',
     banner: 'f_auto,q_auto,w_1600,c_limit',
@@ -56,13 +59,47 @@ export const MEDIA_CONFIG = {
   },
 
   /**
+   * Applies Cloudinary transformation to full res.cloudinary.com upload URLs
+   * without duplicating existing transformations.
+   */
+  optimizeCloudinaryUrl: (
+    rawUrl: string,
+    preset: MediaPreset | CloudinaryTransformOptions = 'standard'
+  ): string => {
+    if (!rawUrl) return '';
+    const uploadMarker = '/image/upload/';
+    if (!rawUrl.includes('res.cloudinary.com') || !rawUrl.includes(uploadMarker)) {
+      return rawUrl;
+    }
+
+    const markerIndex = rawUrl.indexOf(uploadMarker);
+    const prefix = rawUrl.slice(0, markerIndex);
+    const rest = rawUrl.slice(markerIndex + uploadMarker.length);
+    if (!rest) return rawUrl;
+
+    const firstSegment = rest.split('/')[0] || '';
+    if (CLOUDINARY_TRANSFORM_TOKEN_REGEX.test(firstSegment)) {
+      return rawUrl;
+    }
+
+    const transform = typeof preset === 'string'
+      ? MEDIA_CONFIG.presets[preset] || MEDIA_CONFIG.presets.standard
+      : MEDIA_CONFIG.buildTransformString(preset);
+
+    return `${prefix}${uploadMarker}${transform}/${rest}`;
+  },
+
+  /**
    * Constructs an optimized Cloudinary media URL with preset transformations
    */
-  buildCloudinaryUrl: (publicId: string, preset: MediaPreset | CloudinaryTransformOptions = 'raw'): string => {
+  buildCloudinaryUrl: (publicId: string, preset: MediaPreset | CloudinaryTransformOptions = 'standard'): string => {
     if (!publicId) return '';
+    if (publicId.startsWith('http://') || publicId.startsWith('https://')) {
+      return MEDIA_CONFIG.optimizeCloudinaryUrl(publicId, preset);
+    }
     const cleanId = publicId.replace(/^\//, '');
     const transform = typeof preset === 'string' 
-      ? MEDIA_CONFIG.presets[preset] || MEDIA_CONFIG.presets.raw 
+      ? MEDIA_CONFIG.presets[preset] || MEDIA_CONFIG.presets.standard 
       : MEDIA_CONFIG.buildTransformString(preset);
 
     return `${MEDIA_CONFIG.cloudinaryBaseUrl}/${transform}/${cleanId}`;
@@ -84,14 +121,18 @@ export const MEDIA_CONFIG = {
   getMediaUrl: (
     pathOrUrl?: string, 
     fallbackType: 'eventHero' | 'bibleStudy' | 'worship' | 'userAvatar' | 'announcementBanner' = 'eventHero',
-    preset: MediaPreset = 'raw'
+    preset: MediaPreset = 'standard'
   ): string => {
     if (!pathOrUrl || pathOrUrl.trim() === '') {
       return MEDIA_CONFIG.placeholders[fallbackType];
     }
     
-    // If it's already a full HTTP URL or data URI, return as-is
-    if (pathOrUrl.startsWith('http://') || pathOrUrl.startsWith('https://') || pathOrUrl.startsWith('data:')) {
+    // Apply optimization to Cloudinary HTTP URLs; return other external/data URLs as-is
+    if (pathOrUrl.startsWith('http://') || pathOrUrl.startsWith('https://')) {
+      return MEDIA_CONFIG.optimizeCloudinaryUrl(pathOrUrl, preset);
+    }
+
+    if (pathOrUrl.startsWith('data:')) {
       return pathOrUrl;
     }
 

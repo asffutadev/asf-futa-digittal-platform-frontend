@@ -271,7 +271,7 @@ export default function AboutSection({ aboutContent }: AboutSectionProps = {}) {
                 </div>
 
                 <div className="relative z-10 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-[#D5CEC7]/90 pt-3">
-                  <span className="font-mono text-[10px] sm:text-[11px] uppercase tracking-[0.14em] text-[#77716D]">
+                  <span className="font-mono text-[10px] sm:text-[11px] uppercase tracking-[0.14em] text-[#5E5854]">
                     ASF FUTA Campus Community
                   </span>
                   <span className="font-mono text-[10px] sm:text-[11px] uppercase tracking-[0.14em] text-[#5B0617] font-medium">

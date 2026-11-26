@@ -15,10 +15,11 @@ import {
   RefreshCw,
   AlertCircle,
   Loader2,
-  Inbox
+  Inbox,
+  Lock
 } from 'lucide-react';
 import { AdminContextType } from './AdminLayout';
-import { announcementsService } from '../../services/announcements/announcements.service';
+import { announcementsService, isMemberTargetedAnnouncement } from '../../services/announcements/announcements.service';
 import { eventsService } from '../../services/events/events.service';
 import { Announcement, EventItem } from '../../types';
 
@@ -388,6 +389,17 @@ export const AdminPublicityDashboard: React.FC = () => {
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
+                    {isMemberTargetedAnnouncement(item) ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-stone-100 text-[#52525B] border border-[#E4E4E7]">
+                        <Lock className="w-2.5 h-2.5 shrink-0" />
+                        <span>Members only</span>
+                      </span>
+                    ) : item.isPublic === true ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#5B0617]/8 text-[#5B0617] border border-[#5B0617]/20">
+                        <Globe className="w-2.5 h-2.5 shrink-0" />
+                        <span>Public website</span>
+                      </span>
+                    ) : null}
                     <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
                       item.status === 'Published'
                         ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'

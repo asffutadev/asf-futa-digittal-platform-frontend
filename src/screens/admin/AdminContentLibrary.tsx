@@ -9,6 +9,7 @@ import { AdminContextType } from './AdminLayout';
 import { StatusBadge } from '../../components/admin/StatusBadge';
 import { DataTable, TableColumn } from '../../components/common/table';
 import { ContentStatus, ContentType, AdminContentItem } from '../../types/adminTypes';
+import { isMemberTargetedAnnouncement } from '../../services/announcements/announcements.service';
 import { 
   Search, 
   Filter, 
@@ -33,7 +34,9 @@ import {
   Send,
   RefreshCw,
   ShieldAlert,
-  ArrowRight
+  ArrowRight,
+  Globe,
+  Lock
 } from 'lucide-react';
 
 export const AdminContentLibrary: React.FC = () => {
@@ -141,31 +144,47 @@ export const AdminContentLibrary: React.FC = () => {
       header: 'Lesson & Title',
       headerClassName: 'pl-5',
       className: 'pl-5',
-      cell: (item) => (
-        <div className="space-y-0.5">
-          <div className="flex items-center gap-1.5 text-[10px] font-bold text-[#5B0617]">
-            {item.type === 'Announcement' ? (
-              <>
-                <span>ANNOUNCEMENT</span>
-                <span>•</span>
-                <span className="text-[#52525B]">{item.category || 'General'}</span>
-              </>
-            ) : (
-              <>
-                <span>LESSON {item.lessonNumber || 1}</span>
-                <span>•</span>
-                <span className="text-[#52525B]">{item.type}</span>
-              </>
-            )}
+      cell: (item) => {
+        const memberTargeted = item.type === 'Announcement' && isMemberTargetedAnnouncement(item);
+        const showPublicBadge = item.type === 'Announcement' && !memberTargeted && item.isPublic === true;
+
+        return (
+          <div className="space-y-0.5">
+            <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-[#5B0617]">
+              {item.type === 'Announcement' ? (
+                <>
+                  <span>ANNOUNCEMENT</span>
+                  <span>•</span>
+                  <span className="text-[#52525B]">{item.category || 'General'}</span>
+                  {memberTargeted ? (
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-stone-100 text-[#52525B] border border-[#E4E4E7] text-[10px] font-semibold">
+                      <Lock className="w-2.5 h-2.5 shrink-0" />
+                      <span>Members only</span>
+                    </span>
+                  ) : showPublicBadge ? (
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#5B0617]/8 text-[#5B0617] border border-[#5B0617]/20 text-[10px] font-semibold">
+                      <Globe className="w-2.5 h-2.5 shrink-0" />
+                      <span>Public website</span>
+                    </span>
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  <span>LESSON {item.lessonNumber || 1}</span>
+                  <span>•</span>
+                  <span className="text-[#52525B]">{item.type}</span>
+                </>
+              )}
+            </div>
+            <p
+              className="font-serif font-bold text-sm text-[#18181B] hover:text-[#5B0617] cursor-pointer"
+              onClick={() => navigate(`/admin/content/preview/${item.id}`)}
+            >
+              {item.title}
+            </p>
           </div>
-          <p
-            className="font-serif font-bold text-sm text-[#18181B] hover:text-[#5B0617] cursor-pointer"
-            onClick={() => navigate(`/admin/content/preview/${item.id}`)}
-          >
-            {item.title}
-          </p>
-        </div>
-      ),
+        );
+      },
     },
     {
       id: 'scripture',
@@ -377,11 +396,22 @@ export const AdminContentLibrary: React.FC = () => {
           <div key={item.id} className="bg-white rounded-2xl border border-[#E4E4E7] p-4 shadow-xs space-y-3">
             <div className="flex items-start justify-between gap-2">
               <div className="space-y-1">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge status={item.status} size="sm" />
                   <span className="text-[11px] font-bold text-[#5B0617]">
                     {item.type === 'Announcement' ? (item.category || 'NOTICE') : `LESSON ${item.lessonNumber || 1}`}
                   </span>
+                  {item.type === 'Announcement' && isMemberTargetedAnnouncement(item) ? (
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-stone-100 text-[#52525B] border border-[#E4E4E7] text-[10px] font-semibold">
+                      <Lock className="w-2.5 h-2.5 shrink-0" />
+                      <span>Members only</span>
+                    </span>
+                  ) : item.type === 'Announcement' && item.isPublic === true ? (
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#5B0617]/8 text-[#5B0617] border border-[#5B0617]/20 text-[10px] font-semibold">
+                      <Globe className="w-2.5 h-2.5 shrink-0" />
+                      <span>Public website</span>
+                    </span>
+                  ) : null}
                 </div>
                 <h3 className="font-serif font-bold text-base text-[#18181B]">
                   {item.title}
@@ -771,7 +801,10 @@ export const AdminContentLibrary: React.FC = () => {
 
             {deleteModalItem.status === 'Published' && (
               <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl space-y-1 text-xs text-amber-900">
-                <p className="font-bold">⚠️ Dual Approval Requirement</p>
+                <p className="font-bold flex items-center gap-1.5">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>Dual Approval Requirement</span>
+                </p>
                 <p className="text-[11px] leading-relaxed">
                   Published materials require approval from both the Bible Study Coordinator and Executive Committee before permanent removal.
                 </p>

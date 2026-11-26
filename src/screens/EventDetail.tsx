@@ -238,7 +238,7 @@ export default function EventDetail({
           <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent flex flex-col justify-end p-6 text-white">
             <div className="flex items-center gap-2 mb-2 flex-wrap">
               <span className="px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-full bg-[var(--color-accent)] text-amber-950 font-sans">
-                {event.category}
+                {event.programType || event.category}
               </span>
               <span className="px-2.5 py-0.5 text-[10px] font-semibold rounded-full bg-white/20 backdrop-blur-xs text-white">
                 {event.mode}
@@ -280,16 +280,16 @@ export default function EventDetail({
             </div>
           )}
 
-          {/* Speaker / Minister Profile if available */}
-          {event.speaker && (
+          {/* Guest Minister Profile if available */}
+          {(event.guestMinister || event.speaker) && (
             <div className="card-surface p-6 space-y-3">
               <h2 className="text-base font-bold font-serif text-[var(--color-text-primary)] border-b border-[var(--color-border)] pb-2 flex items-center gap-2">
                 <User className="w-4 h-4 text-[var(--color-primary)]" />
-                <span>Guest Minister / Speaker</span>
+                <span>Guest Minister</span>
               </h2>
               <div>
                 <p className="font-bold text-sm text-[var(--color-text-primary)]">
-                  {event.speaker}
+                  {event.guestMinister || event.speaker}
                 </p>
                 {event.speakerRole && (
                   <p className="text-xs text-[var(--color-primary)] font-medium mt-0.5">

@@ -3,10 +3,23 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect } from 'vitest';
-import { eventsService } from '../events/events.service';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { eventsService, normalizeEvent } from '../events/events.service';
+import { APP_CONFIG } from '../../config/app.config';
+import { apiClient } from '../api/client';
 
 describe('Events Service', () => {
+  const originalUseMock = APP_CONFIG.features.useMockServices;
+
+  beforeEach(() => {
+    APP_CONFIG.features.useMockServices = originalUseMock;
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    APP_CONFIG.features.useMockServices = originalUseMock;
+  });
+
   it('should fetch upcoming events in mock mode', async () => {
     const events = await eventsService.getUpcomingEvents();
     expect(Array.isArray(events)).toBe(true);
@@ -70,5 +83,70 @@ describe('Events Service', () => {
   it('should support cancellation of an event', async () => {
     const cancelled = await eventsService.cancelEvent('evt-02');
     expect(cancelled.status).toBe('Cancelled');
+  });
+
+  it('normalizes confirmed guestMinister and programType fields directly', () => {
+    const normalized = normalizeEvent({
+      id: 'prog-1',
+      title: 'Word & Spirit Summit',
+      programType: 'Special Program',
+      guestMinister: 'Pastor Adeyemi',
+      location: 'Main Sanctuary',
+      startTime: '2026-12-01T16:00:00Z',
+    });
+
+    expect(normalized.programType).toBe('Special Program');
+    expect(normalized.category).toBe('Special Program');
+    expect(normalized.guestMinister).toBe('Pastor Adeyemi');
+    expect(normalized.speaker).toBe('Pastor Adeyemi');
+  });
+
+  it('maps legacy backend category and speaker fields into programType and guestMinister without inventing unconfirmed aliases', () => {
+    const normalized = normalizeEvent({
+      id: 'prog-2',
+      title: 'Midweek Bible Study',
+      category: 'Bible Study',
+      speaker: 'Bro. Samuel',
+      location: 'Auditorium',
+      startTime: '2026-12-03T17:00:00Z',
+    }) as any;
+
+    expect(normalized.programType).toBe('Bible Study');
+    expect(normalized.guestMinister).toBe('Bro. Samuel');
+    expect(normalized.guest).toBeUndefined();
+    expect(normalized.ministerName).toBeUndefined();
+    expect(normalized.type).toBeUndefined();
+  });
+
+  it('accepts programType and guestMinister in createEvent/updateEvent and maps to internal /events payload', async () => {
+    APP_CONFIG.features.useMockServices = false;
+    const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({
+      data: {
+        id: 'evt-created',
+        title: 'Freshers Welcome',
+        programType: 'Physical',
+        guestMinister: 'Evang. Ojo',
+        location: 'Main Hall',
+        startTime: '2026-12-10T10:00:00Z',
+      },
+    } as any);
+
+    const created = await eventsService.createEvent({
+      title: 'Freshers Welcome',
+      programType: 'Physical',
+      guestMinister: 'Evang. Ojo',
+      location: 'Main Hall',
+      startTime: '2026-12-10T10:00:00Z',
+    });
+
+    expect(postSpy).toHaveBeenCalledWith(
+      '/events',
+      expect.objectContaining({
+        programType: 'Physical',
+        guestMinister: 'Evang. Ojo',
+      })
+    );
+    expect(created.programType).toBe('Physical');
+    expect(created.guestMinister).toBe('Evang. Ojo');
   });
 });

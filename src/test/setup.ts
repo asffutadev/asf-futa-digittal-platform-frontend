@@ -4,3 +4,6 @@
  */
 
 import '@testing-library/jest-dom';
+import { APP_CONFIG } from '../config/app.config';
+
+APP_CONFIG.features.useMockServices = true;

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId } from 'react';
 import { MEDIA_CONFIG, MediaPreset } from '../../config/media.config';
 import { imageCacheService } from '../../services/image/imageCache.service';
 import { ImageOff } from 'lucide-react';
@@ -20,7 +20,7 @@ interface ImageWithFallbackProps extends React.ImgHTMLAttributes<HTMLImageElemen
 export const ImageWithFallback: React.FC<ImageWithFallbackProps> = ({
   src,
   fallbackType = 'eventHero',
-  preset = 'raw',
+  preset = 'standard',
   aspectRatio = 'aspect-auto',
   objectFit = 'cover',
   alt,
@@ -30,6 +30,7 @@ export const ImageWithFallback: React.FC<ImageWithFallbackProps> = ({
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [displaySrc, setDisplaySrc] = useState<string>('');
+  const containerId = useId();
 
   useEffect(() => {
     let isMounted = true;
@@ -131,7 +132,7 @@ export const ImageWithFallback: React.FC<ImageWithFallbackProps> = ({
   }[objectFit];
 
   return (
-    <div className={`relative overflow-hidden ${aspectRatio} ${className}`} id={`img-container-${Math.random().toString(36).substr(2, 5)}`}>
+    <div className={`relative overflow-hidden ${aspectRatio} ${className}`} id={`img-container-${containerId}`}>
       {/* Shimmer skeleton loader */}
       {loading && (
         <div className="absolute inset-0 bg-[#E4E4E7] animate-pulse flex items-center justify-center text-[var(--color-text-light)]">

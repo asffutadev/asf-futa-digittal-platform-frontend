@@ -13,6 +13,7 @@ export interface EventFilterParams {
   category?: EventCategory | 'All';
   searchQuery?: string;
   isOfflineSimulated?: boolean;
+  publicOnly?: boolean;
 }
 
 export interface PaginatedEventsResult {
@@ -29,19 +30,23 @@ export function normalizeEvent(raw: any): EventItem {
   const location = item.location || item.venue || 'Fellowship Sanctuary, FUTA';
   const startTime = item.startTime || '';
   const endTime = item.endTime || null;
-  const category = (item.category as EventCategory) || 'Fellowship';
+  const resolvedProgramType = (item.programType || item.category || 'Fellowship') as EventCategory;
+  const resolvedGuestMinister =
+    item.guestMinister !== undefined ? item.guestMinister : (item.speaker ?? null);
   const status = item.status === 'Cancelled' ? 'Cancelled' : 'Active';
   const mode = (item.mode as EventMode) || 'In-Person';
 
   return {
     id: item.id || `evt-${Date.now()}`,
     title: item.title || 'Untitled Gathering',
-    category,
+    category: resolvedProgramType,
+    programType: resolvedProgramType,
     description: item.description ?? null,
     location,
     startTime,
     endTime,
-    speaker: item.speaker ?? null,
+    speaker: resolvedGuestMinister,
+    guestMinister: resolvedGuestMinister,
     speakerRole: item.speakerRole ?? null,
     mode,
     theme: item.theme ?? null,
@@ -80,6 +85,12 @@ class EventsService {
     let items: EventItem[] = [];
 
     if (!APP_CONFIG.features.useMockServices) {
+      if (params.publicOnly) {
+        const when = params.filter === 'past' ? 'past' : 'upcoming';
+        const res = await apiClient.get<any>(`/public/programs?when=${when}&limit=50`);
+        const rawItems = Array.isArray(res.data) ? res.data : (res.data?.data || []);
+        items = rawItems.map(normalizeEvent);
+      } else {
       const queryParams = new URLSearchParams();
       if (params.filter === 'upcoming' || params.filter === 'past') {
         queryParams.append('filter', params.filter);
@@ -89,6 +100,7 @@ class EventsService {
       const res = await apiClient.get<any>(`/events${qs ? `?${qs}` : ''}`);
       const rawItems = Array.isArray(res.data) ? res.data : (res.data?.data || []);
       items = rawItems.map(normalizeEvent);
+      }
     } else {
       items = mockEvents.map(normalizeEvent);
       if (params.filter === 'upcoming') {
@@ -113,18 +125,23 @@ class EventsService {
     }
 
     if (params.category && params.category !== 'All') {
-      items = items.filter(e => e.category === params.category);
+      items = items.filter(e => (e.programType || e.category) === params.category);
     }
 
     if (params.searchQuery && params.searchQuery.trim() !== '') {
       const query = params.searchQuery.toLowerCase();
-      items = items.filter(e => 
-        e.title.toLowerCase().includes(query) || 
-        (e.description && e.description.toLowerCase().includes(query)) ||
-        e.location.toLowerCase().includes(query) ||
-        (e.theme && e.theme.toLowerCase().includes(query)) ||
-        (e.speaker && e.speaker.toLowerCase().includes(query))
-      );
+      items = items.filter(e => {
+        const minister = e.guestMinister || e.speaker;
+        const pType = e.programType || e.category;
+        return (
+          e.title.toLowerCase().includes(query) ||
+          (e.description && e.description.toLowerCase().includes(query)) ||
+          e.location.toLowerCase().includes(query) ||
+          (pType && String(pType).toLowerCase().includes(query)) ||
+          (e.theme && e.theme.toLowerCase().includes(query)) ||
+          (minister && minister.toLowerCase().includes(query))
+        );
+      });
     }
 
     return items;
@@ -202,9 +219,12 @@ class EventsService {
    * Fetch featured next event directly via backend GET /api/events/featured.
    * If 404 NO_UPCOMING_EVENT is returned, safely treats as empty state and returns null.
    */
-  async getFeaturedEvent(): Promise<EventItem | null> {
+  async getFeaturedEvent(params: { publicOnly?: boolean } = {}): Promise<EventItem | null> {
     if (!APP_CONFIG.features.useMockServices) {
       try {
+        if (params.publicOnly) {
+          return null;
+        }
         const res = await apiClient.get<any>('/events/featured');
         if (res.data) {
           return normalizeEvent(res.data);
@@ -268,20 +288,28 @@ class EventsService {
    * Required: title, location, startTime
    */
   async createEvent(eventData: CreateEventDto): Promise<EventItem> {
+    const resolvedProgramType =
+      eventData.programType === 'Physical' || eventData.programType === 'Online'
+        ? eventData.programType
+        : eventData.mode === 'Online / Zoom'
+          ? 'Online'
+          : 'Physical';
+    const resolvedSpeaker =
+      eventData.guestMinister !== undefined ? eventData.guestMinister : eventData.speaker;
+
     const payload: Record<string, any> = {
       title: eventData.title,
       location: eventData.location,
       startTime: eventData.startTime,
+      description: eventData.description ?? '',
+      guestMinister: resolvedSpeaker ?? undefined,
+      programType: resolvedProgramType,
     };
 
-    if (eventData.category) payload.category = eventData.category;
-    if (eventData.description !== undefined) payload.description = eventData.description;
     if (eventData.endTime !== undefined) payload.endTime = eventData.endTime;
-    if (eventData.speaker !== undefined) payload.speaker = eventData.speaker;
-    if (eventData.speakerRole !== undefined) payload.speakerRole = eventData.speakerRole;
-    if (eventData.mode) payload.mode = eventData.mode;
-    if (eventData.theme !== undefined) payload.theme = eventData.theme;
-    if (eventData.imageUrl !== undefined) payload.imageUrl = eventData.imageUrl;
+    if (eventData.imageUrl && /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(eventData.imageUrl)) {
+      payload.imageAssetId = eventData.imageUrl;
+    }
 
     if (!APP_CONFIG.features.useMockServices) {
       const res = await apiClient.post<any>('/events', payload);
@@ -302,18 +330,25 @@ class EventsService {
    * Confirmed Endpoint: PUT /api/events/:id
    */
   async updateEvent(id: string, eventData: UpdateEventDto): Promise<EventItem> {
+    const resolvedProgramType =
+      eventData.programType === 'Physical' || eventData.programType === 'Online'
+        ? eventData.programType
+        : eventData.mode === 'Online / Zoom'
+          ? 'Online'
+          : eventData.mode === 'In-Person'
+            ? 'Physical'
+            : undefined;
+    const resolvedSpeaker =
+      eventData.guestMinister !== undefined ? eventData.guestMinister : eventData.speaker;
+
     const payload: Record<string, any> = {};
     if (eventData.title !== undefined) payload.title = eventData.title;
-    if (eventData.category !== undefined) payload.category = eventData.category;
+    if (resolvedProgramType !== undefined) payload.programType = resolvedProgramType;
     if (eventData.description !== undefined) payload.description = eventData.description;
     if (eventData.location !== undefined) payload.location = eventData.location;
     if (eventData.startTime !== undefined) payload.startTime = eventData.startTime;
     if (eventData.endTime !== undefined) payload.endTime = eventData.endTime;
-    if (eventData.speaker !== undefined) payload.speaker = eventData.speaker;
-    if (eventData.speakerRole !== undefined) payload.speakerRole = eventData.speakerRole;
-    if (eventData.mode !== undefined) payload.mode = eventData.mode;
-    if (eventData.theme !== undefined) payload.theme = eventData.theme;
-    if (eventData.imageUrl !== undefined) payload.imageUrl = eventData.imageUrl;
+    if (resolvedSpeaker !== undefined) payload.guestMinister = resolvedSpeaker;
 
     if (!APP_CONFIG.features.useMockServices) {
       const res = await apiClient.put<any>(`/events/${id}`, payload);

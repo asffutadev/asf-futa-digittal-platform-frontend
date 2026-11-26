@@ -83,7 +83,11 @@ export default function PublicHeader() {
     setActiveSection(sectionId);
     const element = document.querySelector(`[data-section-id="${sectionId}"]`);
     if (element) {
-      element.scrollIntoView({ behavior: 'smooth' });
+      const prefersReducedMotion =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      element.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth' });
     }
   };
 
@@ -164,7 +168,7 @@ export default function PublicHeader() {
         id="public-mobile-nav"
         aria-label="Mobile Navigation"
         aria-hidden={!isMenuOpen}
-        className={`fixed inset-0 z-40 bg-white md:hidden pt-24 px-6 flex flex-col gap-8 transition-opacity duration-300 ${isMenuOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}`}
+        className={`fixed inset-0 z-40 bg-white md:hidden pt-24 px-6 flex flex-col gap-8 transition-[opacity,visibility] duration-300 ${isMenuOpen ? 'opacity-100 pointer-events-auto visible' : 'opacity-0 pointer-events-none invisible'}`}
       >
         <div className="flex flex-col gap-4">
           {navItems.map((item) => {

@@ -137,12 +137,12 @@ export const AdminEvents: React.FC = () => {
   const openEditModal = (ev: EventItem) => {
     setEditingEvent(ev);
     setTitle(ev.title);
-    setCategory(ev.category);
+    setCategory((ev.programType || ev.category || 'Fellowship') as EventCategory);
     setLocation(ev.location || ev.venue || 'Fellowship Sanctuary, FUTA');
     setMode(ev.mode);
     setTheme(ev.theme || '');
     setDescription(ev.description || '');
-    setSpeaker(ev.speaker || '');
+    setSpeaker(ev.guestMinister ?? ev.speaker ?? '');
     setSpeakerRole(ev.speakerRole || '');
     setImageUrl(ev.imageUrl || ev.image || '');
 
@@ -176,6 +176,7 @@ export const AdminEvents: React.FC = () => {
         // PUT /api/events/:id
         const updated = await eventsService.updateEvent(editingEvent.id, {
           title: title.trim(),
+          programType: category,
           category,
           location: location.trim(),
           startTime: startIso,
@@ -183,6 +184,7 @@ export const AdminEvents: React.FC = () => {
           mode,
           theme: theme.trim() || null,
           description: description.trim() || null,
+          guestMinister: speaker.trim() || null,
           speaker: speaker.trim() || null,
           speakerRole: speakerRole.trim() || null,
           imageUrl: imageUrl.trim() || null,
@@ -196,10 +198,12 @@ export const AdminEvents: React.FC = () => {
           location: location.trim(),
           startTime: startIso,
           endTime: endIso,
+          programType: category,
           category,
           mode,
           theme: theme.trim() || null,
           description: description.trim() || null,
+          guestMinister: speaker.trim() || null,
           speaker: speaker.trim() || null,
           speakerRole: speakerRole.trim() || null,
           imageUrl: imageUrl.trim() || null,
@@ -384,7 +388,7 @@ export const AdminEvents: React.FC = () => {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-[#5B0617] bg-[#5B0617]/10 px-2 py-0.5 rounded">
-                      {ev.category}
+                      {ev.programType || ev.category}
                     </span>
                     <StatusBadge status={ev.status} size="sm" />
                   </div>
@@ -412,10 +416,10 @@ export const AdminEvents: React.FC = () => {
                       <MapPin className="w-3.5 h-3.5 text-[#805600] shrink-0" />
                       <span className="truncate">{locationStr} • <strong className="text-[#18181B]">{ev.mode}</strong></span>
                     </div>
-                    {ev.speaker && (
+                    {(ev.guestMinister || ev.speaker) && (
                       <div className="flex items-center gap-2">
                         <User className="w-3.5 h-3.5 text-blue-700 shrink-0" />
-                        <span className="truncate">{ev.speaker} {ev.speakerRole ? `(${ev.speakerRole})` : ''}</span>
+                        <span className="truncate">{ev.guestMinister || ev.speaker} {ev.speakerRole ? `(${ev.speakerRole})` : ''}</span>
                       </div>
                     )}
                   </div>
@@ -522,7 +526,7 @@ export const AdminEvents: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="font-semibold text-[#18181B]">Category</label>
+                  <label className="font-semibold text-[#18181B]">Program Type</label>
                   <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value as EventCategory)}
@@ -616,7 +620,7 @@ export const AdminEvents: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="font-semibold text-[#18181B]">Guest Minister / Speaker</label>
+                  <label className="font-semibold text-[#18181B]">Guest Minister</label>
                   <input
                     type="text"
                     value={speaker}
@@ -626,7 +630,7 @@ export const AdminEvents: React.FC = () => {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="font-semibold text-[#18181B]">Speaker Role / Title</label>
+                  <label className="font-semibold text-[#18181B]">Minister Role / Title</label>
                   <input
                     type="text"
                     value={speakerRole}

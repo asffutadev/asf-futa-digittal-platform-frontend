@@ -49,7 +49,7 @@ export const EventHero: React.FC<EventHeroProps> = ({
               <span>Next Featured Gathering</span>
             </span>
             <span className="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-white/20 backdrop-blur-xs text-white">
-              {event.category}
+              {event.programType || event.category}
             </span>
             <span className="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-white/20 backdrop-blur-xs text-white">
               {event.mode}

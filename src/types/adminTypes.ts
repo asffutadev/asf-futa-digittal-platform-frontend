@@ -422,6 +422,14 @@ export interface AdminContentItem {
   speakerRole?: string;
   mode?: 'In-Person' | 'Online / Zoom' | 'Hybrid';
   
+  // Announcement visibility & targeting fields
+  isPublic?: boolean;
+  targetAudience?: string;
+  audience?: string;
+  isMemberTargeted?: boolean;
+  priority?: string;
+  isUrgent?: boolean;
+
   // Flags
   isCurrent?: boolean;
   isPublished?: boolean;

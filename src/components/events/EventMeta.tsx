@@ -77,13 +77,13 @@ export const EventMeta: React.FC<EventMetaProps> = ({ event }) => {
           </div>
         </div>
 
-        {event.speaker && (
+        {(event.guestMinister || event.speaker) && (
           <div className="flex items-start gap-3">
             <User className="w-4 h-4 text-[var(--color-primary)] shrink-0 mt-0.5" />
             <div>
-              <span className="font-semibold text-[var(--color-text-primary)] block">Speaker / Minister</span>
+              <span className="font-semibold text-[var(--color-text-primary)] block">Guest Minister</span>
               <span className="text-[var(--color-text-secondary)]">
-                {event.speaker}
+                {event.guestMinister || event.speaker}
                 {event.speakerRole ? ` (${event.speakerRole})` : ''}
               </span>
             </div>
@@ -92,7 +92,18 @@ export const EventMeta: React.FC<EventMetaProps> = ({ event }) => {
 
         {event.theme && (
           <div className="flex items-start gap-3">
-            <span className="w-4 h-4 text-[var(--color-primary)] font-bold text-center mt-0.5">✦</span>
+            <svg
+              className="w-4 h-4 text-[var(--color-primary)] shrink-0 mt-0.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z" />
+            </svg>
             <div>
               <span className="font-semibold text-[var(--color-text-primary)] block">Theme</span>
               <span className="text-[var(--color-text-secondary)] italic">"{event.theme}"</span>

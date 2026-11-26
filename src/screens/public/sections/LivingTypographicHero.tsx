@@ -381,7 +381,11 @@ export default function LivingTypographicHero({
       document.getElementById('schedule');
     if (scheduleEl) {
       event.preventDefault();
-      scheduleEl.scrollIntoView({ behavior: 'smooth' });
+      const prefersReducedMotion =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      scheduleEl.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth' });
     }
   }, []);
 

@@ -52,7 +52,7 @@ export const EventCard: React.FC<EventCardProps> = ({
       <div className="flex-1 min-w-0 w-full">
         <div className="flex items-center gap-2 mb-1.5 flex-wrap">
           <span className="px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-full bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)] border border-[var(--color-border)]">
-            {event.category}
+            {event.programType || event.category}
           </span>
 
           <span className="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-stone-100 text-stone-700 border border-stone-200">
@@ -97,10 +97,10 @@ export const EventCard: React.FC<EventCardProps> = ({
             <MapPin className="w-3.5 h-3.5 text-[var(--color-primary)] shrink-0" />
             <span className="truncate">{location}</span>
           </div>
-          {event.speaker && (
+          {(event.guestMinister || event.speaker) && (
             <div className="flex items-center gap-1.5 sm:col-span-2">
               <User className="w-3.5 h-3.5 text-[var(--color-primary)] shrink-0" />
-              <span className="truncate">{event.speaker}{event.speakerRole ? ` • ${event.speakerRole}` : ''}</span>
+              <span className="truncate">{event.guestMinister || event.speaker}{event.speakerRole ? ` • ${event.speakerRole}` : ''}</span>
             </div>
           )}
         </div>

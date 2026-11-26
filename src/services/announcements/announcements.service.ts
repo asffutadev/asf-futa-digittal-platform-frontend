@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Announcement } from '../../types';
+import { Announcement, StructuredAnnouncementAudience } from '../../types';
 import { mockAnnouncements, searchAnnouncements } from '../../data/announcementData';
 import { APP_CONFIG } from '../../config/app.config';
 import { apiClient } from '../api/client';
@@ -21,11 +21,118 @@ export interface CreateAnnouncementInput {
   isUrgent?: boolean;
   expiresAt?: string;
   category?: string;
+  isPublic?: boolean;
+  targetAudience?: string;
+  audience?: AnnouncementAudienceDto | string;
+  targetScope?: string;
+  isMemberTargeted?: boolean;
 }
+
+export type AnnouncementAudienceDto = StructuredAnnouncementAudience;
 
 export interface EditRevisionAnnouncementInput {
   title: string;
   message: string;
+  priority?: 'Normal' | 'Important' | 'Urgent' | string;
+  isUrgent?: boolean;
+  expiresAt?: string;
+  category?: string;
+  isPublic?: boolean;
+  targetAudience?: string;
+  audience?: AnnouncementAudienceDto | string;
+  targetScope?: string;
+  isMemberTargeted?: boolean;
+}
+
+export const MEMBER_TARGETED_AUDIENCES = new Set([
+  'members',
+  'members_only',
+  'members-only',
+  'member',
+  'internal',
+  'subgroup',
+  'subgroups',
+  'executives',
+  'executive',
+  'fs',
+  'fs_only',
+  'leaders',
+  'private',
+]);
+
+export interface AnnouncementTargetingInput {
+  targetAudience?: string | null;
+  audience?: StructuredAnnouncementAudience | string | null;
+  targetScope?: string | null;
+  isMemberTargeted?: boolean | null;
+  membersOnly?: boolean | null;
+}
+
+/**
+ * Determines whether an announcement is targeted specifically to members/subgroups/leadership
+ * rather than general/fellowship-wide distribution.
+ */
+export function isMemberTargetedAnnouncement(
+  input?: AnnouncementTargetingInput | string | null
+): boolean {
+  if (!input) return false;
+  if (typeof input === 'string') {
+    const normalized = input.trim().toLowerCase().replace(/\s+/g, '_');
+    return MEMBER_TARGETED_AUDIENCES.has(normalized);
+  }
+  if (input.isMemberTargeted === true || input.membersOnly === true) {
+    return true;
+  }
+  const candidate = input.targetAudience ?? input.audience ?? input.targetScope ?? '';
+  if (!candidate) return false;
+  if (typeof candidate !== 'string') {
+    return candidate.gender.length > 0 || candidate.subgroups.length > 0 || candidate.levels.length > 0;
+  }
+  const normalized = candidate.trim().toLowerCase().replace(/\s+/g, '_');
+  return MEMBER_TARGETED_AUDIENCES.has(normalized);
+}
+
+function assertValidPublicVisibility(
+  input: AnnouncementTargetingInput & { isPublic?: boolean }
+): boolean {
+  const memberTargeted = isMemberTargetedAnnouncement(input);
+  if (memberTargeted && input.isPublic === true) {
+    const error: any = new Error(
+      'Member-targeted announcements cannot be shown on the public website.'
+    );
+    error.code = 'VALIDATION_ERROR';
+    throw error;
+  }
+  return memberTargeted;
+}
+
+function canonicalAudience(input: CreateAnnouncementInput | EditRevisionAnnouncementInput): AnnouncementAudienceDto {
+  if (input.audience && typeof input.audience === 'object') {
+    return {
+      gender: [...new Set(input.audience.gender)],
+      subgroups: [...new Set(input.audience.subgroups)],
+      levels: [...new Set(input.audience.levels)],
+    };
+  }
+
+  const gender: Array<'Male' | 'Female'> = [];
+  const subgroups: string[] = [];
+  const levels: string[] = [];
+  const candidate = typeof input.audience === 'string'
+    ? input.audience
+    : input.targetAudience;
+
+  if (typeof candidate === 'string') {
+    const normalized = candidate.trim().toLowerCase();
+    if (normalized === 'male') gender.push('Male');
+    if (normalized === 'female') gender.push('Female');
+    if (/^(100|200|300|400|500)\s*level$/.test(normalized) ||
+        normalized === 'postgraduate' || normalized === 'alumni') {
+      levels.push(candidate.trim().replace(/(^|\s)\w/g, (part) => part.toUpperCase()));
+    }
+  }
+
+  return { gender, subgroups, levels };
 }
 
 /**
@@ -37,6 +144,18 @@ function normalizeAnnouncement(item: any): Announcement {
   const message = raw.message || raw.content || raw.excerpt || '';
   const excerpt = raw.excerpt || (message.length > 140 ? `${message.slice(0, 137)}...` : message);
   const content = raw.content || message;
+  const targetAudience = raw.targetAudience ?? raw.target_audience ?? raw.audience;
+  const audience = raw.audience ?? raw.targetAudience ?? raw.target_audience;
+  const targetScope = raw.targetScope ?? raw.target_scope;
+  const isMemberTargeted = isMemberTargetedAnnouncement({
+    targetAudience,
+    audience,
+    targetScope,
+    isMemberTargeted: raw.isMemberTargeted ?? raw.is_member_targeted,
+    membersOnly: raw.membersOnly ?? raw.members_only,
+  });
+  const rawIsPublic = raw.isPublic ?? raw.is_public;
+  const isPublic = isMemberTargeted ? false : Boolean(rawIsPublic);
 
   return {
     id: raw.id || `ann-${Date.now()}`,
@@ -53,6 +172,11 @@ function normalizeAnnouncement(item: any): Announcement {
     authorRole: raw.authorRole || 'Publicity & Media',
     priority: raw.isUrgent ? 'Urgent' : (raw.priority || 'Normal'),
     isUrgent: Boolean(raw.isUrgent || raw.priority === 'Urgent'),
+    isPublic,
+    ...(targetAudience !== undefined ? { targetAudience } : {}),
+    ...(audience !== undefined ? { audience } : {}),
+    ...(targetScope !== undefined ? { targetScope } : {}),
+    isMemberTargeted,
     status: raw.status || 'Published',
     notes: raw.notes || raw.reviewNotes,
     reviewNotes: raw.reviewNotes || raw.notes,
@@ -116,13 +240,18 @@ export const announcementsService = {
    * If isUrgent is true, status is directly 'Published'.
    */
   async createAnnouncement(input: CreateAnnouncementInput): Promise<Announcement> {
-    const payload = {
+    const isMemberTargeted = assertValidPublicVisibility(input);
+    const effectiveIsPublic = isMemberTargeted ? false : Boolean(input.isPublic);
+
+    const payload: Record<string, any> = {
       title: input.title,
       message: input.message,
       priority: input.isUrgent ? 'Urgent' : (input.priority || 'Normal'),
       isUrgent: Boolean(input.isUrgent),
+      isPublic: effectiveIsPublic,
+      audience: canonicalAudience(input),
       ...(input.expiresAt ? { expiresAt: input.expiresAt } : {}),
-      ...(input.category ? { category: input.category } : {})
+      ...(input.category ? { category: input.category } : {}),
     };
 
     if (APP_CONFIG.features.useMockServices) {
@@ -139,6 +268,10 @@ export const announcementsService = {
         author: 'Publicity Coordinator',
         priority: input.isUrgent ? 'Urgent' : (input.priority || 'Normal'),
         isUrgent: Boolean(input.isUrgent),
+        isPublic: effectiveIsPublic,
+        ...(input.targetAudience !== undefined ? { targetAudience: input.targetAudience } : {}),
+        ...(input.audience !== undefined ? { audience: input.audience } : {}),
+        isMemberTargeted,
         status: input.isUrgent ? 'Published' : 'Draft',
         expiresAt: input.expiresAt
       };
@@ -224,6 +357,21 @@ export const announcementsService = {
    * In live mode: PUT /api/announcements/:id.
    */
   async editRevision(id: string, data: EditRevisionAnnouncementInput): Promise<Announcement> {
+    const isMemberTargeted = assertValidPublicVisibility(data);
+    const effectiveIsPublic =
+      data.isPublic === undefined ? undefined : (isMemberTargeted ? false : Boolean(data.isPublic));
+
+    const payload: Record<string, any> = {
+      title: data.title,
+      message: data.message,
+      audience: canonicalAudience(data),
+      ...(effectiveIsPublic !== undefined ? { isPublic: effectiveIsPublic } : {}),
+      ...(data.priority !== undefined ? { priority: data.priority } : {}),
+      ...(data.isUrgent !== undefined ? { isUrgent: Boolean(data.isUrgent) } : {}),
+      ...(data.expiresAt !== undefined ? { expiresAt: data.expiresAt } : {}),
+      ...(data.category !== undefined ? { category: data.category } : {}),
+    };
+
     if (APP_CONFIG.features.useMockServices) {
       return {
         id,
@@ -231,14 +379,18 @@ export const announcementsService = {
         message: data.message,
         content: data.message,
         excerpt: data.message.length > 140 ? `${data.message.slice(0, 137)}...` : data.message,
-        category: 'General',
+        category: (data.category as any) || 'General',
         publishedAt: new Date().toISOString(),
         author: 'Publicity Coordinator',
+        isPublic: effectiveIsPublic ?? false,
+        ...(data.targetAudience !== undefined ? { targetAudience: data.targetAudience } : {}),
+        ...(data.audience !== undefined ? { audience: data.audience } : {}),
+        isMemberTargeted,
         status: 'Draft'
       };
     }
 
-    const res = await apiClient.put<any>(`/api/announcements/${id}`, data);
+    const res = await apiClient.put<any>(`/api/announcements/${id}`, payload);
     return normalizeAnnouncement(res.data);
   },
 

@@ -51,4 +51,22 @@ describe('Media & Cloudinary Configuration', () => {
     expect(srcset).toContain('w_640');
     expect(srcset).toContain('w_1024');
   });
+
+  it('should inject w_800,f_auto,q_auto onto raw Cloudinary upload URLs without unoptimized fallback', () => {
+    const rawUrl = 'https://res.cloudinary.com/asf-futa/image/upload/v1730000000/gallery/fellowship.jpg';
+    const optimized = MEDIA_CONFIG.getMediaUrl(rawUrl, 'eventHero');
+    expect(optimized).toBe(
+      'https://res.cloudinary.com/asf-futa/image/upload/w_800,f_auto,q_auto/v1730000000/gallery/fellowship.jpg'
+    );
+  });
+
+  it('should not duplicate transformations when a Cloudinary URL is already transformed', () => {
+    const alreadyTransformed =
+      'https://res.cloudinary.com/asf-futa/image/upload/w_800,f_auto,q_auto/v1730000000/gallery/fellowship.jpg';
+    expect(MEDIA_CONFIG.getMediaUrl(alreadyTransformed, 'eventHero')).toBe(alreadyTransformed);
+
+    const customTransformed =
+      'https://res.cloudinary.com/asf-futa/image/upload/f_auto,q_auto,w_1200,c_fill/events/hero.jpg';
+    expect(MEDIA_CONFIG.optimizeCloudinaryUrl(customTransformed, 'standard')).toBe(customTransformed);
+  });
 });

@@ -159,7 +159,7 @@ describe('PublicHeader accessibility, touch targets, and navigation behaviour', 
       const mobileNav = document.getElementById('public-mobile-nav');
 
       expect(mobileNav).toHaveAttribute('aria-hidden', 'true');
-      expect(mobileNav?.className).toContain('opacity-0 pointer-events-none');
+      expect(mobileNav?.className).toContain('opacity-0 pointer-events-none invisible');
 
       // Open menu
       fireEvent.click(trigger!);
@@ -167,7 +167,7 @@ describe('PublicHeader accessibility, touch targets, and navigation behaviour', 
       expect(trigger).toHaveAttribute('aria-expanded', 'true');
       expect(trigger).toHaveAttribute('aria-label', 'Close navigation menu');
       expect(mobileNav).toHaveAttribute('aria-hidden', 'false');
-      expect(mobileNav?.className).toContain('opacity-100 pointer-events-auto');
+      expect(mobileNav?.className).toContain('opacity-100 pointer-events-auto visible');
 
       // Close menu
       fireEvent.click(trigger!);
@@ -175,6 +175,7 @@ describe('PublicHeader accessibility, touch targets, and navigation behaviour', 
       expect(trigger).toHaveAttribute('aria-expanded', 'false');
       expect(trigger).toHaveAttribute('aria-label', 'Open navigation menu');
       expect(mobileNav).toHaveAttribute('aria-hidden', 'true');
+      expect(mobileNav?.className).toContain('invisible');
     });
 
     it('dismisses mobile menu on Escape key press and restores focus to trigger', () => {

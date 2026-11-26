@@ -15,6 +15,22 @@ export * from './fs';
 
 export type AnnouncementCategory = 'General' | 'Service' | 'Bible Study' | 'Program' | 'Administrative' | 'Fellowship';
 
+export type AnnouncementAudience =
+  | 'all'
+  | 'general'
+  | 'public'
+  | 'members'
+  | 'members_only'
+  | 'subgroup'
+  | 'executives'
+  | 'internal';
+
+export interface StructuredAnnouncementAudience {
+  gender: Array<'Male' | 'Female'>;
+  subgroups: string[];
+  levels: string[];
+}
+
 export interface Announcement {
   id: string;
   title: string;
@@ -28,6 +44,11 @@ export interface Announcement {
   isRead?: boolean;
   priority?: 'Normal' | 'Important' | 'Urgent' | string;
   isUrgent?: boolean;
+  isPublic?: boolean;
+  targetAudience?: AnnouncementAudience | string;
+  audience?: AnnouncementAudience | StructuredAnnouncementAudience | string;
+  targetScope?: string;
+  isMemberTargeted?: boolean;
   status?: 'Draft' | 'Pending Review' | 'Revision Requested' | 'Approved' | 'Published' | 'Archived';
   notes?: string;
   reviewNotes?: string;

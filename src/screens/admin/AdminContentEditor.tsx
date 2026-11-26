@@ -3,10 +3,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, useOutletContext } from 'react-router-dom';
 import { AdminContextType } from './AdminLayout';
 import { AdminContentItem, ContentStatus, ContentType } from '../../types/adminTypes';
+import {
+  announcementsService,
+  isMemberTargetedAnnouncement,
+} from '../../services/announcements/announcements.service';
 import { 
   ArrowLeft, 
   Save, 
@@ -14,18 +18,48 @@ import {
   CheckCircle2, 
   Plus, 
   Trash2, 
-  BookOpen, 
   Bold, 
   Italic, 
   List, 
   Quote, 
   Check, 
   FileCheck,
-  Megaphone,
   ImageIcon,
   Link,
-  ChevronDown
+  ChevronDown,
+  AlertCircle,
+  Globe,
+  Lock,
+  Loader2
 } from 'lucide-react';
+
+const STANDARD_AUDIENCE_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: 'all', label: 'General / Fellowship-Wide' },
+  { value: 'members', label: 'Members Only (Portal)' },
+  { value: 'subgroup', label: 'Subgroup Members Only' },
+  { value: 'executives', label: 'Executives Only' },
+];
+
+function mapCategoryToSelectValue(category?: string): 'general' | 'ministry' | 'events' | 'urgent' {
+  const lower = (category || '').trim().toLowerCase();
+  if (lower === 'ministry' || lower === 'ministry updates') return 'ministry';
+  if (lower === 'events' || lower === 'upcoming events' || lower === 'fellowship event') return 'events';
+  if (lower === 'urgent' || lower === 'urgent alerts') return 'urgent';
+  return 'general';
+}
+
+function mapSelectValueToCategoryLabel(val: 'general' | 'ministry' | 'events' | 'urgent'): string {
+  switch (val) {
+    case 'ministry':
+      return 'Ministry';
+    case 'events':
+      return 'Events';
+    case 'urgent':
+      return 'Urgent';
+    default:
+      return 'General';
+  }
+}
 
 export const AdminContentEditor: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -39,6 +73,11 @@ export const AdminContentEditor: React.FC = () => {
   const [title, setTitle] = useState('');
   const [announcementCategory, setAnnouncementCategory] = useState<'general' | 'ministry' | 'events' | 'urgent'>('general');
   const [priority, setPriority] = useState<'standard' | 'high'>('standard');
+  const [targetAudience, setTargetAudience] = useState<string>('all');
+  const [isPublic, setIsPublic] = useState<boolean>(false);
+  const [savedAudiencePresent, setSavedAudiencePresent] = useState<boolean>(false);
+  const [savedMemberTargetedFlag, setSavedMemberTargetedFlag] = useState<boolean>(false);
+  const [audienceTouched, setAudienceTouched] = useState<boolean>(false);
   const [subTheme, setSubTheme] = useState('');
   const [annualTheme, setAnnualTheme] = useState('The Reign of God: Marriage And Christian Lifestyle');
   const [author, setAuthor] = useState(activeRole === 'Publicity Coordinator' ? 'Publicity Coordinator' : 'Brother Samuel Adebayo');
@@ -59,34 +98,121 @@ export const AdminContentEditor: React.FC = () => {
 
   const [scriptureVerified, setScriptureVerified] = useState(false);
   const [savingSuccess, setSavingSuccess] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isLoadingRecord, setIsLoadingRecord] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const hydratedIdRef = useRef<string | null>(null);
+
+  const isMemberTargeted = isMemberTargetedAnnouncement({
+    targetAudience,
+    isMemberTargeted: audienceTouched ? false : savedMemberTargetedFlag,
+  });
 
   useEffect(() => {
-    if (isEditing && id) {
-      const existing = contentItems.find(i => i.id === id);
-      if (existing) {
-        setType(existing.type);
-        setTitle(existing.title || '');
-        setSubTheme(existing.subTheme || '');
-        setAnnualTheme(existing.annualTheme || 'The Reign of God: Marriage And Christian Lifestyle');
-        setAuthor(existing.author || '');
-        setStatus(existing.status);
-        setLessonNumber(existing.lessonNumber || 1);
-        setKeyScripture(existing.keyScripture || '');
-        setSummary(existing.summary || '');
-        setAims(existing.aims && existing.aims.length > 0 ? existing.aims : ['To understand scriptural principles.']);
-        setIntroduction(existing.introduction || '');
-        if (existing.memoryVerse) {
-          setMemoryVerseRef(existing.memoryVerse.reference);
-          setMemoryVerseText(existing.memoryVerse.text);
-        }
-        if (existing.discussionQuestions && existing.discussionQuestions.length > 0) {
-          setDiscussionQuestions(existing.discussionQuestions);
-        }
-        if (existing.prayerPoints && existing.prayerPoints.length > 0) {
-          setPrayerPoints(existing.prayerPoints);
-        }
+    let active = true;
+
+    const hydrateFromAdminItem = (existing: AdminContentItem) => {
+      const existingMemberTargeted = isMemberTargetedAnnouncement({
+        targetAudience: existing.targetAudience,
+        audience: existing.audience,
+        isMemberTargeted: existing.isMemberTargeted,
+      });
+      const existingAudience = existing.targetAudience ?? existing.audience;
+      const resolvedAudience = existingAudience || (existingMemberTargeted ? 'members' : 'all');
+
+      setType(existing.type);
+      setTitle(existing.title || '');
+      setAnnouncementCategory(mapCategoryToSelectValue(existing.category));
+      setPriority(
+        existing.priority === 'Important' || existing.priority === 'Urgent' || existing.isUrgent
+          ? 'high'
+          : 'standard'
+      );
+      setSavedAudiencePresent(Boolean(existingAudience));
+      setSavedMemberTargetedFlag(existingMemberTargeted);
+      setAudienceTouched(false);
+      setTargetAudience(resolvedAudience);
+      setIsPublic(existingMemberTargeted ? false : Boolean(existing.isPublic));
+      setSubTheme(existing.subTheme || '');
+      setAnnualTheme(existing.annualTheme || 'The Reign of God: Marriage And Christian Lifestyle');
+      setAuthor(existing.author || '');
+      setStatus(existing.status);
+      setLessonNumber(existing.lessonNumber || 1);
+      setKeyScripture(existing.keyScripture || '');
+      setSummary(existing.summary || '');
+      setAims(existing.aims && existing.aims.length > 0 ? existing.aims : ['To understand scriptural principles.']);
+      setIntroduction(existing.introduction || '');
+      if (existing.memoryVerse) {
+        setMemoryVerseRef(existing.memoryVerse.reference);
+        setMemoryVerseText(existing.memoryVerse.text);
       }
+      if (existing.discussionQuestions && existing.discussionQuestions.length > 0) {
+        setDiscussionQuestions(existing.discussionQuestions);
+      }
+      if (existing.prayerPoints && existing.prayerPoints.length > 0) {
+        setPrayerPoints(existing.prayerPoints);
+      }
+    };
+
+    if (!isEditing || !id) {
+      hydratedIdRef.current = null;
+      return;
     }
+
+    if (hydratedIdRef.current === id) {
+      return;
+    }
+
+    const existing = contentItems.find(i => i.id === id);
+    if (existing) {
+      hydratedIdRef.current = id;
+      hydrateFromAdminItem(existing);
+      return;
+    }
+
+    setIsLoadingRecord(true);
+    setSaveError(null);
+    announcementsService
+      .getAnnouncementById(id)
+      .then((ann) => {
+        if (!active || !ann) return;
+        hydratedIdRef.current = id;
+        const memberTargeted = isMemberTargetedAnnouncement(ann);
+        const existingAudience = ann.targetAudience ?? ann.audience ?? ann.targetScope;
+
+        setType('Announcement');
+        setTitle(ann.title || '');
+        setAnnouncementCategory(ann.isUrgent ? 'urgent' : mapCategoryToSelectValue(ann.category));
+        setPriority(ann.isUrgent || ann.priority === 'Important' || ann.priority === 'Urgent' ? 'high' : 'standard');
+        setSavedAudiencePresent(Boolean(existingAudience));
+        setSavedMemberTargetedFlag(memberTargeted);
+        setAudienceTouched(false);
+        const existingAudienceValue =
+          typeof existingAudience === 'string'
+            ? existingAudience
+            : existingAudience
+              ? 'members'
+              : (memberTargeted ? 'members' : 'all');
+        setTargetAudience(existingAudienceValue);
+        setIsPublic(memberTargeted ? false : Boolean(ann.isPublic));
+        setAuthor(ann.author || 'Publicity Coordinator');
+        setStatus((ann.status as ContentStatus) || 'Draft');
+        setSummary(ann.excerpt || '');
+        setIntroduction(ann.content || ann.message || '');
+      })
+      .catch((err: any) => {
+        if (!active) return;
+        setSaveError(err?.message || 'Unable to load announcement details.');
+      })
+      .finally(() => {
+        if (active) {
+          setIsLoadingRecord(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
   }, [id, isEditing, contentItems]);
 
   const handleVerifyScripture = () => {
@@ -118,20 +244,70 @@ export const AdminContentEditor: React.FC = () => {
     setDiscussionQuestions(prev => prev.filter((_, i) => i !== index));
   };
 
-  const handleSave = (targetStatus: ContentStatus = status) => {
+  const handleAudienceChange = (nextAudience: string) => {
+    setAudienceTouched(true);
+    setSavedMemberTargetedFlag(false);
+    setTargetAudience(nextAudience);
+    if (isMemberTargetedAnnouncement(nextAudience)) {
+      setIsPublic(false);
+    }
+    setSaveError(null);
+  };
+
+  const handlePublicToggleChange = (nextChecked: boolean) => {
+    if (isMemberTargeted) {
+      setIsPublic(false);
+      return;
+    }
+    setIsPublic(nextChecked);
+    setSaveError(null);
+  };
+
+  const handleSave = async (targetStatus: ContentStatus = status): Promise<string | null> => {
+    setSaveError(null);
     if (!title.trim()) {
-      alert('Please enter a title for the content.');
+      setSaveError(
+        type === 'Announcement'
+          ? 'Please enter an announcement title before saving.'
+          : 'Please enter a title for the content.'
+      );
       return null;
     }
 
+    const effectiveIsAnnouncement = type === 'Announcement';
+    if (effectiveIsAnnouncement && isMemberTargeted && isPublic) {
+      setIsPublic(false);
+      setSaveError('Member-targeted announcements cannot be shown on the public website.');
+      return null;
+    }
+
+    const effectiveIsPublic = effectiveIsAnnouncement
+      ? (isMemberTargeted ? false : isPublic)
+      : false;
+    const categoryLabel = effectiveIsAnnouncement
+      ? mapSelectValueToCategoryLabel(announcementCategory)
+      : undefined;
+    const shouldIncludeAudience = audienceTouched || savedAudiencePresent || targetAudience !== 'all';
+    const audienceValueToSave = shouldIncludeAudience ? targetAudience : undefined;
+
     const payload: Omit<AdminContentItem, 'id' | 'createdAt' | 'updatedAt'> = {
       type,
-      title,
+      title: title.trim(),
       subTheme,
       annualTheme,
       author,
       authorRole: activeRole,
       status: targetStatus,
+      ...(categoryLabel ? { category: categoryLabel } : {}),
+      ...(effectiveIsAnnouncement
+        ? {
+            priority: priority === 'high' ? 'Important' : 'Normal',
+            isUrgent: announcementCategory === 'urgent',
+            isPublic: effectiveIsPublic,
+            isMemberTargeted,
+            ...(audienceValueToSave !== undefined ? { targetAudience: audienceValueToSave } : {}),
+          }
+        : {}),
       lessonNumber,
       keyScripture,
       summary,
@@ -145,6 +321,68 @@ export const AdminContentEditor: React.FC = () => {
       prayerPoints: prayerPoints.filter(p => p.trim() !== ''),
       isPublished: targetStatus === 'Published'
     };
+
+    if (effectiveIsAnnouncement) {
+      setIsSaving(true);
+      try {
+        const messageText = (introduction || summary || title).trim();
+        const priorityValue =
+          announcementCategory === 'urgent'
+            ? 'Urgent'
+            : priority === 'high'
+            ? 'Important'
+            : 'Normal';
+
+        let savedRecordId: string | undefined = id;
+
+        if (isEditing && id) {
+          const updated = await announcementsService.editRevision(id, {
+            title: title.trim(),
+            message: messageText,
+            category: categoryLabel,
+            priority: priorityValue,
+            isUrgent: announcementCategory === 'urgent',
+            isPublic: effectiveIsPublic,
+            ...(audienceValueToSave !== undefined ? { targetAudience: audienceValueToSave } : {}),
+            ...(isMemberTargeted ? { isMemberTargeted: true } : {}),
+          });
+          savedRecordId = updated.id || id;
+          if (contentItems.some(i => i.id === id)) {
+            updateContent({
+              ...payload,
+              id,
+              createdAt: contentItems.find(i => i.id === id)?.createdAt || new Date().toISOString(),
+              updatedAt: new Date().toISOString(),
+            });
+          } else {
+            const addedId = addContent(payload);
+            savedRecordId = addedId || savedRecordId;
+          }
+        } else {
+          const created = await announcementsService.createAnnouncement({
+            title: title.trim(),
+            message: messageText,
+            category: categoryLabel,
+            priority: priorityValue,
+            isUrgent: announcementCategory === 'urgent',
+            isPublic: effectiveIsPublic,
+            ...(audienceValueToSave !== undefined ? { targetAudience: audienceValueToSave } : {}),
+            ...(isMemberTargeted ? { isMemberTargeted: true } : {}),
+          });
+          const localId = addContent(payload);
+          savedRecordId = localId || created.id;
+        }
+
+        setSavingSuccess(true);
+        setTimeout(() => setSavingSuccess(false), 2500);
+        return savedRecordId || null;
+      } catch (err: any) {
+        setSaveError(err?.message || 'Unable to save announcement. Please try again.');
+        return null;
+      } finally {
+        setIsSaving(false);
+      }
+    }
 
     let targetId = id;
     if (isEditing && id) {
@@ -160,17 +398,20 @@ export const AdminContentEditor: React.FC = () => {
 
     setSavingSuccess(true);
     setTimeout(() => setSavingSuccess(false), 2000);
-    return targetId;
+    return targetId || null;
   };
 
-  const handleContinueToPreview = () => {
-    const savedId = handleSave();
+  const handleContinueToPreview = async () => {
+    const savedId = await handleSave();
     if (savedId) {
       navigate(`/admin/content/preview/${savedId}`);
     }
   };
 
   const isAnnouncement = type === 'Announcement';
+  const hasCustomAudienceOption =
+    Boolean(targetAudience) &&
+    !STANDARD_AUDIENCE_OPTIONS.some((opt) => opt.value === targetAudience);
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 pb-16 select-none" id="admin-content-editor-screen">
@@ -179,8 +420,10 @@ export const AdminContentEditor: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E4E4E7] pb-4">
         <div className="flex items-center gap-3">
           <button
+            type="button"
             onClick={() => navigate('/admin/content')}
             className="p-2 rounded-xl bg-white border border-[#E4E4E7] hover:bg-[#FAF8F5] text-[#18181B] transition-colors"
+            aria-label="Back to content library"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
@@ -197,16 +440,25 @@ export const AdminContentEditor: React.FC = () => {
         {/* Workflow Actions */}
         <div className="flex items-center gap-2">
           <button
+            type="button"
             onClick={() => handleSave('Draft')}
-            className="px-3.5 py-2 rounded-xl bg-white border border-[#E4E4E7] hover:bg-[#FAF8F5] text-xs font-semibold text-[#18181B] flex items-center gap-1.5 transition-colors"
+            disabled={isSaving || isLoadingRecord}
+            className="px-3.5 py-2 rounded-xl bg-white border border-[#E4E4E7] hover:bg-[#FAF8F5] text-xs font-semibold text-[#18181B] flex items-center gap-1.5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            id="save-draft-header-btn"
           >
-            <Save className="w-4 h-4 text-[#52525B]" />
-            <span>Save Draft</span>
+            {isSaving ? (
+              <Loader2 className="w-4 h-4 animate-spin text-[#52525B]" />
+            ) : (
+              <Save className="w-4 h-4 text-[#52525B]" />
+            )}
+            <span>{isSaving ? 'Saving...' : 'Save Draft'}</span>
           </button>
 
           <button
+            type="button"
             onClick={handleContinueToPreview}
-            className="px-4 py-2 rounded-xl bg-[#5B0617] hover:bg-[#7A1F2B] text-white text-xs font-bold flex items-center gap-2 transition-all shadow-sm"
+            disabled={isSaving || isLoadingRecord}
+            className="px-4 py-2 rounded-xl bg-[#5B0617] hover:bg-[#7A1F2B] text-white text-xs font-bold flex items-center gap-2 transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
             id="continue-to-preview-btn"
           >
             <Eye className="w-4 h-4" />
@@ -215,8 +467,33 @@ export const AdminContentEditor: React.FC = () => {
         </div>
       </div>
 
+      {isLoadingRecord && (
+        <div
+          id="announcement-editor-loading"
+          className="p-3 bg-[#FAF8F5] border border-[#E4E4E7] text-[#52525B] rounded-xl text-xs font-medium flex items-center gap-2"
+        >
+          <Loader2 className="w-4 h-4 animate-spin text-[#5B0617] shrink-0" />
+          <span>Loading saved announcement details...</span>
+        </div>
+      )}
+
+      {saveError && (
+        <div
+          role="alert"
+          id="content-editor-error"
+          className="p-3.5 bg-rose-50 border border-rose-200 text-rose-900 rounded-xl text-xs font-medium flex items-start gap-2.5"
+        >
+          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+          <span>{saveError}</span>
+        </div>
+      )}
+
       {savingSuccess && (
-        <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-medium flex items-center gap-2 animate-in fade-in">
+        <div
+          role="status"
+          id="content-editor-success"
+          className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-medium flex items-center gap-2 animate-in fade-in"
+        >
           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
           <span>{isAnnouncement ? 'Announcement' : 'Outline'} saved successfully!</span>
         </div>
@@ -229,8 +506,9 @@ export const AdminContentEditor: React.FC = () => {
           
           {/* Content Type Selector */}
           <div className="space-y-1">
-            <label className="text-[11px] font-extrabold uppercase tracking-wider text-[#52525B]">Content Type</label>
+            <label htmlFor="content-type-select" className="text-[11px] font-extrabold uppercase tracking-wider text-[#52525B]">Content Type</label>
             <select
+              id="content-type-select"
               value={type}
               onChange={(e) => setType(e.target.value as ContentType)}
               className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-[#E4E4E7] text-xs font-medium text-[#18181B] focus:outline-none"
@@ -244,11 +522,15 @@ export const AdminContentEditor: React.FC = () => {
 
           {/* Title Input */}
           <div className="space-y-1">
-            <label className="text-[11px] font-extrabold uppercase tracking-wider text-[#52525B]">Announcement Title *</label>
+            <label htmlFor="announcement-title-input" className="text-[11px] font-extrabold uppercase tracking-wider text-[#52525B]">Announcement Title *</label>
             <input
+              id="announcement-title-input"
               type="text"
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                if (saveError) setSaveError(null);
+              }}
               placeholder="e.g., Upcoming Summer Retreat / Shift in Prayer Meeting Venue"
               className="w-full px-4 py-3 rounded-xl bg-white border border-[#E4E4E7] text-sm font-semibold text-[#18181B] focus:outline-none focus:ring-2 focus:ring-[#5B0617]/20"
             />
@@ -257,9 +539,10 @@ export const AdminContentEditor: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Category Dropdown */}
             <div className="space-y-1">
-              <label className="text-[11px] font-extrabold uppercase tracking-wider text-[#52525B]">Category</label>
+              <label htmlFor="announcement-category-select" className="text-[11px] font-extrabold uppercase tracking-wider text-[#52525B]">Category</label>
               <div className="relative">
                 <select
+                  id="announcement-category-select"
                   value={announcementCategory}
                   onChange={(e) => setAnnouncementCategory(e.target.value as any)}
                   className="w-full px-4 py-2.5 rounded-xl bg-white border border-[#E4E4E7] text-xs font-medium text-[#18181B] focus:outline-none pr-8 appearance-none"
@@ -303,6 +586,100 @@ export const AdminContentEditor: React.FC = () => {
             </div>
           </div>
 
+          {/* Audience & Public Website Visibility */}
+          <div className="rounded-xl border border-[#E4E4E7] bg-[#FAF8F5]/70 p-4 space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+              <div className="space-y-1">
+                <label
+                  htmlFor="announcement-audience-select"
+                  className="text-[11px] font-extrabold uppercase tracking-wider text-[#52525B]"
+                >
+                  Target Audience
+                </label>
+                <div className="relative">
+                  <select
+                    id="announcement-audience-select"
+                    value={targetAudience}
+                    disabled={isSaving || isLoadingRecord}
+                    onChange={(e) => handleAudienceChange(e.target.value)}
+                    className="w-full px-4 py-2.5 rounded-xl bg-white border border-[#E4E4E7] text-xs font-medium text-[#18181B] focus:outline-none focus:ring-2 focus:ring-[#5B0617]/20 pr-8 appearance-none disabled:opacity-60"
+                  >
+                    {STANDARD_AUDIENCE_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                    {hasCustomAudienceOption && (
+                      <option value={targetAudience}>{targetAudience}</option>
+                    )}
+                  </select>
+                  <ChevronDown className="w-4 h-4 text-[#52525B] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#52525B] block">
+                  Website Visibility
+                </span>
+                <div
+                  className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border ${
+                    isMemberTargeted
+                      ? 'bg-stone-100/80 border-[#E4E4E7] opacity-80'
+                      : 'bg-white border-[#E4E4E7]'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    {isMemberTargeted ? (
+                      <Lock className="w-4 h-4 text-[#52525B] shrink-0" />
+                    ) : (
+                      <Globe className={`w-4 h-4 shrink-0 ${isPublic ? 'text-[#5B0617]' : 'text-[#52525B]'}`} />
+                    )}
+                    <label
+                      htmlFor="announcement-is-public-toggle"
+                      className={`text-xs font-semibold cursor-pointer ${
+                        isMemberTargeted ? 'text-[#52525B] cursor-not-allowed' : 'text-[#18181B]'
+                      }`}
+                    >
+                      Show on public website
+                    </label>
+                  </div>
+
+                  <input
+                    id="announcement-is-public-toggle"
+                    type="checkbox"
+                    role="switch"
+                    aria-checked={isMemberTargeted ? false : isPublic}
+                    aria-describedby={
+                      isMemberTargeted
+                        ? 'announcement-is-public-help announcement-member-target-warning'
+                        : 'announcement-is-public-help'
+                    }
+                    checked={isMemberTargeted ? false : isPublic}
+                    disabled={isMemberTargeted || isSaving || isLoadingRecord}
+                    onChange={(e) => handlePublicToggleChange(e.target.checked)}
+                    className="h-4 w-4 accent-[#5B0617] rounded cursor-pointer disabled:cursor-not-allowed shrink-0"
+                  />
+                </div>
+                <p id="announcement-is-public-help" className="text-[11px] text-[#52525B] leading-relaxed">
+                  Controls public website visibility independently of editorial review or published status.
+                </p>
+              </div>
+            </div>
+
+            {isMemberTargeted && (
+              <div
+                id="announcement-member-target-warning"
+                role="note"
+                className="flex items-start gap-2 rounded-lg bg-white border border-[#E4E4E7] px-3 py-2.5 text-xs text-[#52525B]"
+              >
+                <Lock className="w-3.5 h-3.5 text-[#5B0617] shrink-0 mt-0.5" />
+                <span>
+                  Member-targeted announcements are restricted to signed-in fellowship members and cannot be shown on the public website.
+                </span>
+              </div>
+            )}
+          </div>
+
           {/* Cover Image Drag & Drop Simulation */}
           <div className="space-y-1">
             <label className="text-[11px] font-extrabold uppercase tracking-wider text-[#52525B]">Cover Image</label>
@@ -317,23 +694,24 @@ export const AdminContentEditor: React.FC = () => {
 
           {/* Body Content */}
           <div className="space-y-1">
-            <label className="text-[11px] font-extrabold uppercase tracking-wider text-[#52525B]">Body Content</label>
+            <label htmlFor="announcement-body-input" className="text-[11px] font-extrabold uppercase tracking-wider text-[#52525B]">Body Content</label>
             <div className="border border-[#E4E4E7] rounded-xl overflow-hidden focus-within:ring-2 focus-within:ring-[#5B0617]/20 transition-all">
               <div className="bg-[#FAF8F5] border-b border-[#E4E4E7] px-3 py-1.5 flex items-center gap-2">
-                <button type="button" className="p-1 text-[#52525B] hover:text-[#18181B] hover:bg-stone-200 rounded">
+                <button type="button" className="p-1 text-[#52525B] hover:text-[#18181B] hover:bg-stone-200 rounded" aria-label="Bold">
                   <Bold className="w-3.5 h-3.5" />
                 </button>
-                <button type="button" className="p-1 text-[#52525B] hover:text-[#18181B] hover:bg-stone-200 rounded">
+                <button type="button" className="p-1 text-[#52525B] hover:text-[#18181B] hover:bg-stone-200 rounded" aria-label="Italic">
                   <Italic className="w-3.5 h-3.5" />
                 </button>
-                <button type="button" className="p-1 text-[#52525B] hover:text-[#18181B] hover:bg-stone-200 rounded">
+                <button type="button" className="p-1 text-[#52525B] hover:text-[#18181B] hover:bg-stone-200 rounded" aria-label="List">
                   <List className="w-3.5 h-3.5" />
                 </button>
-                <button type="button" className="p-1 text-[#52525B] hover:text-[#18181B] hover:bg-stone-200 rounded">
+                <button type="button" className="p-1 text-[#52525B] hover:text-[#18181B] hover:bg-stone-200 rounded" aria-label="Link">
                   <Link className="w-3.5 h-3.5" />
                 </button>
               </div>
               <textarea
+                id="announcement-body-input"
                 rows={6}
                 value={introduction}
                 onChange={(e) => setIntroduction(e.target.value)}
@@ -348,14 +726,18 @@ export const AdminContentEditor: React.FC = () => {
             <button
               type="button"
               onClick={() => handleSave('Draft')}
-              className="px-5 py-2.5 rounded-xl border border-[#5B0617] text-[#5B0617] hover:bg-[#5B0617]/5 text-xs font-bold transition-all"
+              disabled={isSaving || isLoadingRecord}
+              id="save-draft-footer-btn"
+              className="px-5 py-2.5 rounded-xl border border-[#5B0617] text-[#5B0617] hover:bg-[#5B0617]/5 text-xs font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              Save Draft
+              {isSaving ? 'Saving...' : 'Save Draft'}
             </button>
             <button
               type="button"
               onClick={handleContinueToPreview}
-              className="px-6 py-2.5 rounded-xl bg-[#5B0617] hover:bg-[#7A1F2B] text-white text-xs font-bold shadow-sm transition-all flex items-center justify-center gap-1.5"
+              disabled={isSaving || isLoadingRecord}
+              id="preview-footer-btn"
+              className="px-6 py-2.5 rounded-xl bg-[#5B0617] hover:bg-[#7A1F2B] text-white text-xs font-bold shadow-sm transition-all flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Eye className="w-4 h-4" />
               <span>Preview</span>

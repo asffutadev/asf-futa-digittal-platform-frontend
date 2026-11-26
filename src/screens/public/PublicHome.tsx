@@ -12,10 +12,10 @@ import { useWebsiteConfiguration } from '../../hooks/useWebsiteContent';
 export default function PublicHome() {
   const { config, sections, copy, isLoading, error, refresh } = useWebsiteConfiguration();
 
-  // Always scroll to top of page on mount and re-render
+  // Scroll to top of page once on initial mount
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  });
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
 
   return (
     <div className="min-h-screen bg-[#FDFBF9] font-sans selection:bg-[#5B0617]/20 selection:text-[#5B0617]">

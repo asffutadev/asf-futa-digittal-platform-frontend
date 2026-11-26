@@ -59,11 +59,13 @@ export interface EventItem {
   id: string;
   title: string;
   category: EventCategory;
+  programType?: EventCategory | string | null;
   description: string | null;
   location: string;
   startTime: string;
   endTime: string | null;
   speaker: string | null;
+  guestMinister?: string | null;
   speakerRole: string | null;
   mode: EventMode;
   theme: string | null;
@@ -103,9 +105,11 @@ export interface CreateEventDto {
   location: string;
   startTime: string; // ISO string
   category?: EventCategory;
+  programType?: EventCategory | string | null;
   description?: string | null;
   endTime?: string | null; // ISO string
   speaker?: string | null;
+  guestMinister?: string | null;
   speakerRole?: string | null;
   mode?: EventMode;
   theme?: string | null;
@@ -115,11 +119,13 @@ export interface CreateEventDto {
 export interface UpdateEventDto {
   title?: string;
   category?: EventCategory;
+  programType?: EventCategory | string | null;
   description?: string | null;
   location?: string;
   startTime?: string;
   endTime?: string | null;
   speaker?: string | null;
+  guestMinister?: string | null;
   speakerRole?: string | null;
   mode?: EventMode;
   theme?: string | null;
