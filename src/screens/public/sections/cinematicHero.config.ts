@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-export interface HeroPrototypeSlide {
+export interface HeroSlide {
   id: string;
   topLabel: string;
   activeWord: string;
@@ -36,7 +36,7 @@ export interface HeroPrototypeSlide {
   };
 }
 
-export const HERO_PROTOTYPE_THEME = {
+export const HERO_THEME = {
   maroon: '#5B0617',
   deepMaroon: '#430411',
   softMaroon: '#F3E8EA',
@@ -92,7 +92,7 @@ export const HERO_MOBILE_SECONDARY_CTA_LABEL = 'Explore Gatherings';
  * Local-only hero slide configurations (not persisted to CMS).
  * Every slide drives all three word layers from its single `activeWord`.
  */
-export const HERO_PROTOTYPE_SLIDES: readonly HeroPrototypeSlide[] = [
+export const HERO_SLIDES: readonly HeroSlide[] = [
   {
     id: 'identity',
     topLabel: "ANGLICAN STUDENTS' FELLOWSHIP",

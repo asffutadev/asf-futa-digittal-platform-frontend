@@ -3,9 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { Component, ErrorInfo, ReactNode, useState } from 'react';
+import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { DynamicWebsiteSection, WebsiteCopyModel } from '../../../types/websiteCopy';
-import HeroSection from './HeroSection';
 import LivingTypographicHero from './LivingTypographicHero';
 import AboutSection from './AboutSection';
 import ScheduleSection from './ScheduleSection';
@@ -57,19 +56,7 @@ class SectionErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 }
 
-function resolveInitialHeroVariant(): 'prototype' | 'classic' {
-  if (typeof window !== 'undefined') {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('hero') === 'classic') {
-      return 'classic';
-    }
-  }
-  return 'prototype';
-}
-
 export const SectionRenderer: React.FC<SectionRendererProps> = ({ section, copy }) => {
-  const [heroVariant, setHeroVariant] = useState<'prototype' | 'classic'>(resolveInitialHeroVariant);
-
   if (!section || !section.isVisible) {
     return null;
   }
@@ -77,28 +64,7 @@ export const SectionRenderer: React.FC<SectionRendererProps> = ({ section, copy 
   const renderSectionComponent = () => {
     switch (section.type) {
       case 'hero':
-        if (heroVariant === 'classic') {
-          return (
-            <div className="relative">
-              <HeroSection heroContent={copy.hero} />
-              <div className="fixed bottom-4 right-4 z-30">
-                <button
-                  type="button"
-                  onClick={() => setHeroVariant('prototype')}
-                  className="min-h-[44px] px-3.5 py-2 bg-[#0A192F] text-[#D4AF37] border border-[#D4AF37]/40 shadow-lg text-xs font-semibold uppercase tracking-wider cursor-pointer hover:bg-[#13294B] transition-colors"
-                >
-                  Preview Typographic Hero
-                </button>
-              </div>
-            </div>
-          );
-        }
-        return (
-          <LivingTypographicHero
-            heroContent={copy.hero}
-            onSwitchToClassic={() => setHeroVariant('classic')}
-          />
-        );
+        return <LivingTypographicHero heroContent={copy.hero} />;
 
       case 'about':
         return <AboutSection aboutContent={copy.about} />;
@@ -138,7 +104,6 @@ export const SectionRenderer: React.FC<SectionRendererProps> = ({ section, copy 
     <SectionErrorBoundary
       sectionId={section.id}
       sectionType={section.type}
-      fallback={section.type === 'hero' ? <HeroSection heroContent={copy.hero} /> : undefined}
     >
       {renderSectionComponent()}
     </SectionErrorBoundary>

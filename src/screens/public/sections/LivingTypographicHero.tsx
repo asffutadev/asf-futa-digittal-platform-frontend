@@ -10,7 +10,6 @@ import {
   Calendar,
   ChevronLeft,
   ChevronRight,
-  Layers,
   Pause,
   Play,
 } from 'lucide-react';
@@ -31,15 +30,13 @@ import {
   HERO_MOBILE_PRIMARY_CTA_LABEL,
   HERO_MOBILE_SECONDARY_CTA_LABEL,
   HERO_MOBILE_SUPPORTING_COPY,
-  HERO_PROTOTYPE_SLIDES,
-  HERO_PROTOTYPE_THEME,
+  HERO_SLIDES,
+  HERO_THEME,
   HERO_VIEWING_DURATION_MS,
-} from './heroPrototype.config';
+} from './cinematicHero.config';
 
 interface LivingTypographicHeroProps {
   heroContent?: HeroSectionCopy;
-  onSwitchToClassic?: () => void;
-  enableSlideDemo?: boolean;
 }
 
 const DESKTOP_VIEWBOX_WIDTH = 1000;
@@ -125,7 +122,7 @@ function LockupWordText({
         letterSpacing,
         textTransform: 'uppercase',
       }}
-      fill={isOutline ? 'none' : HERO_PROTOTYPE_THEME.white}
+      fill={isOutline ? 'none' : HERO_THEME.white}
       stroke={isOutline ? 'rgba(255, 255, 255, 0.88)' : 'none'}
       strokeWidth={isOutline ? strokeWidth : 0}
       strokeLinejoin="round"
@@ -136,11 +133,7 @@ function LockupWordText({
   );
 }
 
-export default function LivingTypographicHero({
-  heroContent,
-  onSwitchToClassic,
-  enableSlideDemo = true,
-}: LivingTypographicHeroProps) {
+export default function LivingTypographicHero({ heroContent }: LivingTypographicHeroProps) {
   const { hero: fallbackHero } = useWebsiteCopy();
   const hero = heroContent ?? fallbackHero;
   const shouldReduceMotion = Boolean(useReducedMotion());
@@ -233,7 +226,7 @@ export default function LivingTypographicHero({
     return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
   }, []);
 
-  const activeSlide = HERO_PROTOTYPE_SLIDES[activeSlideIndex] ?? HERO_PROTOTYPE_SLIDES[0];
+  const activeSlide = HERO_SLIDES[activeSlideIndex] ?? HERO_SLIDES[0];
 
   const selectedMedia = useMemo<{ key: string; asset: MediaAsset; src: string } | null>(() => {
     for (const key of activeSlide.mediaPlacementKeys) {
@@ -254,8 +247,7 @@ export default function LivingTypographicHero({
       : HERO_DEFAULT_IMAGE_ALT;
 
   const isAutoplayBlocked =
-    !enableSlideDemo ||
-    HERO_PROTOTYPE_SLIDES.length <= 1 ||
+    HERO_SLIDES.length <= 1 ||
     shouldReduceMotion ||
     isUserPaused ||
     isHovered ||
@@ -296,7 +288,7 @@ export default function LivingTypographicHero({
 
     const advanceTimer = window.setTimeout(() => {
       viewingStartedAtRef.current = null;
-      setActiveSlideIndex((prev) => (prev + 1) % HERO_PROTOTYPE_SLIDES.length);
+      setActiveSlideIndex((prev) => (prev + 1) % HERO_SLIDES.length);
       setSlideEpoch((epoch) => epoch + 1);
     }, waitMs);
 
@@ -312,8 +304,8 @@ export default function LivingTypographicHero({
 
   const handleSelectSlide = useCallback((index: number) => {
     const normalizedIndex =
-      ((index % HERO_PROTOTYPE_SLIDES.length) + HERO_PROTOTYPE_SLIDES.length) %
-      HERO_PROTOTYPE_SLIDES.length;
+      ((index % HERO_SLIDES.length) + HERO_SLIDES.length) %
+      HERO_SLIDES.length;
     setActiveSlideIndex(normalizedIndex);
     setSlideEpoch((epoch) => epoch + 1);
   }, []);
@@ -355,7 +347,7 @@ export default function LivingTypographicHero({
     (event: React.TouchEvent<HTMLDivElement>) => {
       const start = touchStartRef.current;
       touchStartRef.current = null;
-      if (!start || !enableSlideDemo || HERO_PROTOTYPE_SLIDES.length <= 1) return;
+      if (!start || HERO_SLIDES.length <= 1) return;
 
       const touch = event.changedTouches[0];
       if (!touch) return;
@@ -372,7 +364,7 @@ export default function LivingTypographicHero({
         }
       }
     },
-    [activeSlideIndex, enableSlideDemo, handleSelectSlide]
+    [activeSlideIndex, handleSelectSlide]
   );
 
   const handleScheduleAnchorClick = useCallback((event: React.MouseEvent<HTMLAnchorElement>) => {
@@ -463,7 +455,6 @@ export default function LivingTypographicHero({
     <section
       ref={sectionRef}
       data-section-id="hero"
-      data-hero-variant="living-typographic-prototype"
       data-autoplay-state={autoplayStateLabel}
       data-viewport-mode={viewportTier}
       className="relative w-full bg-[#430411] text-[#FDFBF9] overflow-hidden"
@@ -932,8 +923,7 @@ export default function LivingTypographicHero({
             className="relative z-20 w-full max-w-[320px] mx-auto mt-[14px] flex flex-col items-center gap-1"
           >
             {/* Row 1: Subtle 2px Gold Progress Line */}
-            {enableSlideDemo && (
-              <div
+            <div
                 aria-label="Hero slideshow progress"
                 data-testid="hero-slide-progress-track"
                 className="w-[132px] mx-auto h-[2px] rounded-full bg-white/15 overflow-hidden"
@@ -960,16 +950,14 @@ export default function LivingTypographicHero({
                     data-testid="hero-slide-progress-fill"
                     className="h-full bg-[#D4AF37]"
                     style={{
-                      width: `${((activeSlideIndex + 1) / HERO_PROTOTYPE_SLIDES.length) * 100}%`,
+                      width: `${((activeSlideIndex + 1) / HERO_SLIDES.length) * 100}%`,
                     }}
                   />
                 )}
-              </div>
-            )}
+            </div>
 
             {/* Row 2: Compact Navigation Cluster (Prev · Indicators · Next) */}
-            {enableSlideDemo && (
-              <div
+            <div
                 aria-label="Hero slide navigation"
                 className="flex items-center justify-center gap-2 mt-0.5"
               >
@@ -983,7 +971,7 @@ export default function LivingTypographicHero({
                 </button>
 
                 <div className="flex items-center gap-1" role="tablist" aria-label="Hero slides">
-                  {HERO_PROTOTYPE_SLIDES.map((slide, idx) => {
+                  {HERO_SLIDES.map((slide, idx) => {
                     const isActive = idx === activeSlideIndex;
                     return (
                       <button
@@ -1013,12 +1001,10 @@ export default function LivingTypographicHero({
                 >
                   <ChevronRight className="w-4 h-4" aria-hidden="true" />
                 </button>
-              </div>
-            )}
+            </div>
 
             {/* Row 3: Discreet Icon-Only Pause/Play + Secondary Counter */}
-            {enableSlideDemo && (
-              <div className="flex items-center justify-center gap-2.5">
+            <div className="flex items-center justify-center gap-2.5">
                 <button
                   type="button"
                   onClick={handleToggleUserPause}
@@ -1041,28 +1027,14 @@ export default function LivingTypographicHero({
                   data-testid="hero-slide-counter"
                   className="font-mono tabular-nums text-[10px] leading-none tracking-[0.14em] text-[#F3E8EA]/80 whitespace-nowrap select-none"
                 >
-                  {`${formatSlideNumber(activeSlideIndex)} / ${formatSlideNumber(HERO_PROTOTYPE_SLIDES.length - 1)}`}
+                  {`${formatSlideNumber(activeSlideIndex)} / ${formatSlideNumber(HERO_SLIDES.length - 1)}`}
                 </span>
-              </div>
-            )}
+            </div>
 
-            {/* Discreet Unboxed Classic CMS Hero Recovery Control */}
-            {onSwitchToClassic && (
-              <button
-                type="button"
-                onClick={onSwitchToClassic}
-                data-testid="hero-classic-switch"
-                className="-mt-1 min-h-[36px] px-2.5 inline-flex items-center justify-center gap-1.5 text-[10px] leading-none font-medium tracking-[0.08em] text-[#F3E8EA]/75 hover:text-white hover:underline decoration-[#B99A68]/50 underline-offset-4 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] whitespace-nowrap"
-              >
-                <Layers className="w-3 h-3 text-[#B99A68]" aria-hidden="true" />
-                <span>Classic CMS Hero</span>
-              </button>
-            )}
           </div>
         ) : (
           <div className="relative z-20 w-full max-w-6xl mx-auto mt-0 pt-4 flex flex-col gap-3">
-            {enableSlideDemo && (
-              <div
+            <div
                 aria-label="Hero slideshow progress"
                 data-testid="hero-slide-progress-track"
                 className="w-full max-w-[280px] lg:max-w-[300px] mx-auto h-[2px] bg-white/20 overflow-hidden"
@@ -1089,19 +1061,17 @@ export default function LivingTypographicHero({
                     data-testid="hero-slide-progress-fill"
                     className="h-full bg-[#D4AF37]"
                     style={{
-                      width: `${((activeSlideIndex + 1) / HERO_PROTOTYPE_SLIDES.length) * 100}%`,
+                      width: `${((activeSlideIndex + 1) / HERO_SLIDES.length) * 100}%`,
                     }}
                   />
                 )}
-              </div>
-            )}
+            </div>
 
             {/* Tablet/Desktop Unified Control Bar (Preserved) */}
             <div className="flex flex-row items-center justify-between gap-4">
               {/* Left Cluster: Pause/Play + Slide Counter */}
               <div className="flex items-center justify-start gap-3 min-w-[160px]">
-                {enableSlideDemo ? (
-                  <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3">
                     <button
                       type="button"
                       onClick={handleToggleUserPause}
@@ -1122,17 +1092,13 @@ export default function LivingTypographicHero({
                       data-testid="hero-slide-counter"
                       className="font-mono tabular-nums text-xs tracking-[0.18em] text-[#F3E8EA]/90 whitespace-nowrap"
                     >
-                      {`${formatSlideNumber(activeSlideIndex)} / ${formatSlideNumber(HERO_PROTOTYPE_SLIDES.length - 1)}`}
+                      {`${formatSlideNumber(activeSlideIndex)} / ${formatSlideNumber(HERO_SLIDES.length - 1)}`}
                     </span>
-                  </div>
-                ) : (
-                  <div aria-hidden="true" />
-                )}
+                </div>
               </div>
 
               {/* Centre Cluster: Prev + 3 Numbered Slide Tabs + Next */}
-              {enableSlideDemo && (
-                <div
+              <div
                   aria-label="Hero direction slide switcher"
                   className="flex items-center gap-1.5"
                 >
@@ -1146,7 +1112,7 @@ export default function LivingTypographicHero({
                   </button>
 
                   <div className="flex items-center gap-2" role="tablist" aria-label="Hero slides">
-                    {HERO_PROTOTYPE_SLIDES.map((slide, idx) => {
+                    {HERO_SLIDES.map((slide, idx) => {
                       const isActive = idx === activeSlideIndex;
                       return (
                         <button
@@ -1179,25 +1145,9 @@ export default function LivingTypographicHero({
                   >
                     <ChevronRight className="w-4 h-4" aria-hidden="true" />
                   </button>
-                </div>
-              )}
+              </div>
 
-              {/* Right Cluster: Classic CMS Hero Recovery Switch */}
-              {onSwitchToClassic ? (
-                <div className="flex items-center justify-end min-w-[160px]">
-                  <button
-                    type="button"
-                    onClick={onSwitchToClassic}
-                    data-testid="hero-classic-switch"
-                    className="min-h-[44px] px-3 inline-flex items-center gap-2 border border-[#F3E8EA]/25 bg-[#5B0617]/75 hover:bg-[#5B0617] text-[#FDFBF9] hover:text-white text-[11px] font-medium uppercase tracking-widest transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#D4AF37] whitespace-nowrap"
-                  >
-                    <Layers className="w-3.5 h-3.5 text-[#B99A68]" aria-hidden="true" />
-                    <span>Classic CMS Hero</span>
-                  </button>
-                </div>
-              ) : (
-                <div aria-hidden="true" className="min-w-[160px]" />
-              )}
+              <div aria-hidden="true" className="min-w-[160px]" />
             </div>
           </div>
         )}

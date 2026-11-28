@@ -44,7 +44,7 @@ Every finding in this audit is classified using these strict forensic standards:
 
 #### Inspected Files:
 * `src/screens/public/PublicHome.tsx`
-* `src/screens/public/sections/HeroSection.tsx`
+* `src/screens/public/sections/LivingTypographicHero.tsx`
 * `src/screens/public/sections/AboutSection.tsx`
 * `src/screens/public/sections/ScheduleSection.tsx`
 * `src/screens/public/sections/LifeSection.tsx`
