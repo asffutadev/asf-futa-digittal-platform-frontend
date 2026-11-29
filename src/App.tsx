@@ -170,6 +170,7 @@ const PublicAuthLazyWrapper: React.FC<PublicAuthLazyWrapperProps> = ({
 import { DevToolsDrawer } from './dev/DevToolsDrawer';
 import Header from './components/Header';
 import NavigationDrawer from './components/NavigationDrawer';
+import PushOptInToast from './components/notifications/PushOptInToast';
 import { authService } from './services/auth/auth.service';
 import { APP_CONFIG } from './config/app.config';
 import { resolveSafePostAuthPath } from './utils/security';
@@ -638,6 +639,7 @@ function AppContent() {
               onMarkAllAsRead={handleMarkAllAsRead}
               onClearAll={handleClearAll}
               onToggleRead={handleToggleRead}
+              currentUser={currentUser}
             />
           </MemberLazyWrapper>
         )} 
@@ -1317,6 +1319,10 @@ function AppContent() {
       {/* Fallback route redirection */}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    <PushOptInToast
+      currentUser={currentUser}
+      isAuthLoading={isAuthLoading}
+    />
     {APP_CONFIG.features.enableDevSimulations && (
       <DevToolsDrawer 
         currentRole={currentUser?.role || devState.simulatedRoleOverride || 'Member'} 

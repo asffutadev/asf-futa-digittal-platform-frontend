@@ -55,7 +55,7 @@ export const DEFAULT_WEBSITE_COPY: WebsiteCopyModel = {
     locationName: "Federal University of Technology, Akure",
     mainGatheringName: "Sunday Worship Service",
     serviceTime: "8:00 AM",
-    serviceVenue: "ASF Glory Tabernacle, Off Illoyin Street, FUTA Southgate, Akure, Ondo State, Nigeria",
+    serviceVenue: "TBD (Official Venue)",
     directionsCtaText: "Get Directions"
   },
   cta: {
@@ -236,8 +236,24 @@ export function createEmptyWebsiteConfig(): WebsiteConfiguration {
 
 function normalizeCmsCopySlice<T extends object>(
   emptySlice: T,
-  rawSlice: Record<string, any> | null | undefined
+  rawSlice: Record<string, any> | null | undefined,
+  defaultSlice?: T
 ): T {
+  const isOmittedOrBlankSlice =
+    !rawSlice ||
+    typeof rawSlice !== 'object' ||
+    Object.keys(rawSlice).length === 0 ||
+    Object.values(rawSlice).every(
+      (value) =>
+        value === null ||
+        value === undefined ||
+        (typeof value === 'string' && value.trim() === '')
+    );
+
+  if (isOmittedOrBlankSlice && defaultSlice) {
+    return { ...defaultSlice };
+  }
+
   const result: Record<string, any> = { ...(emptySlice as Record<string, any>) };
   if (rawSlice && typeof rawSlice === 'object') {
     for (const key of Object.keys(rawSlice)) {
@@ -249,8 +265,10 @@ function normalizeCmsCopySlice<T extends object>(
 }
 
 /**
- * Normalizes backend CMS response or cached CMS object into a WebsiteConfiguration
- * WITHOUT merging DEFAULT_WEBSITE_COPY or injecting DEFAULT_WEBSITE_SECTIONS.
+ * Normalizes backend CMS response or cached CMS object into a WebsiteConfiguration.
+ * Preserves explicit CMS field values (including intentionally blank fields inside a populated slice)
+ * while restoring omitted section copy slices from DEFAULT_WEBSITE_COPY when those core sections
+ * are present in the returned sections list.
  */
 export function normalizeWebsiteConfiguration(data: any): WebsiteConfiguration {
   if (!data || typeof data !== 'object') {
@@ -259,22 +277,6 @@ export function normalizeWebsiteConfiguration(data: any): WebsiteConfiguration {
 
   const raw = data.data && typeof data.data === 'object' ? data.data : data;
   const rawCopy = raw.copy && typeof raw.copy === 'object' ? raw.copy : {};
-
-  const normalizedCopy: WebsiteCopyModel = {
-    hero: normalizeCmsCopySlice(EMPTY_WEBSITE_COPY.hero, rawCopy.hero),
-    about: normalizeCmsCopySlice(EMPTY_WEBSITE_COPY.about, rawCopy.about),
-    life: normalizeCmsCopySlice(EMPTY_WEBSITE_COPY.life, rawCopy.life),
-    visit: normalizeCmsCopySlice(EMPTY_WEBSITE_COPY.visit, rawCopy.visit),
-    cta: normalizeCmsCopySlice(EMPTY_WEBSITE_COPY.cta, rawCopy.cta),
-    lastUpdated: rawCopy.lastUpdated ?? raw.lastUpdated ?? '',
-    updatedBy: rawCopy.updatedBy ?? raw.updatedBy ?? '',
-    version:
-      typeof raw.version === 'number'
-        ? raw.version
-        : typeof rawCopy.version === 'number'
-          ? rawCopy.version
-          : 1
-  };
 
   const coreKeyByType: Partial<Record<ControlledSectionType, CoreSectionKey>> = {
     hero: 'sec-hero',
@@ -314,6 +316,44 @@ export function normalizeWebsiteConfiguration(data: any): WebsiteConfiguration {
       updatedBy: s.updatedBy ?? raw.updatedBy ?? undefined
     };
   });
+
+  const presentSectionTypes = new Set(normalizedSections.map((s) => s.type));
+
+  const normalizedCopy: WebsiteCopyModel = {
+    hero: normalizeCmsCopySlice(
+      EMPTY_WEBSITE_COPY.hero,
+      rawCopy.hero,
+      presentSectionTypes.has('hero') ? DEFAULT_WEBSITE_COPY.hero : undefined
+    ),
+    about: normalizeCmsCopySlice(
+      EMPTY_WEBSITE_COPY.about,
+      rawCopy.about,
+      presentSectionTypes.has('about') ? DEFAULT_WEBSITE_COPY.about : undefined
+    ),
+    life: normalizeCmsCopySlice(
+      EMPTY_WEBSITE_COPY.life,
+      rawCopy.life,
+      presentSectionTypes.has('life') ? DEFAULT_WEBSITE_COPY.life : undefined
+    ),
+    visit: normalizeCmsCopySlice(
+      EMPTY_WEBSITE_COPY.visit,
+      rawCopy.visit,
+      presentSectionTypes.has('visit') ? DEFAULT_WEBSITE_COPY.visit : undefined
+    ),
+    cta: normalizeCmsCopySlice(
+      EMPTY_WEBSITE_COPY.cta,
+      rawCopy.cta,
+      presentSectionTypes.has('cta') ? DEFAULT_WEBSITE_COPY.cta : undefined
+    ),
+    lastUpdated: rawCopy.lastUpdated ?? raw.lastUpdated ?? '',
+    updatedBy: rawCopy.updatedBy ?? raw.updatedBy ?? '',
+    version:
+      typeof raw.version === 'number'
+        ? raw.version
+        : typeof rawCopy.version === 'number'
+          ? rawCopy.version
+          : 1
+  };
 
   return {
     id: raw.id || 'asf-website-config',

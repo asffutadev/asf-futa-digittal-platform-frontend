@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Announcement, StructuredAnnouncementAudience } from '../../types';
+import { Announcement } from '../../types';
 import { mockAnnouncements, searchAnnouncements } from '../../data/announcementData';
 import { APP_CONFIG } from '../../config/app.config';
 import { apiClient } from '../api/client';
@@ -23,12 +23,10 @@ export interface CreateAnnouncementInput {
   category?: string;
   isPublic?: boolean;
   targetAudience?: string;
-  audience?: AnnouncementAudienceDto | string;
+  audience?: string;
   targetScope?: string;
   isMemberTargeted?: boolean;
 }
-
-export type AnnouncementAudienceDto = StructuredAnnouncementAudience;
 
 export interface EditRevisionAnnouncementInput {
   title: string;
@@ -39,7 +37,7 @@ export interface EditRevisionAnnouncementInput {
   category?: string;
   isPublic?: boolean;
   targetAudience?: string;
-  audience?: AnnouncementAudienceDto | string;
+  audience?: string;
   targetScope?: string;
   isMemberTargeted?: boolean;
 }
@@ -62,7 +60,7 @@ export const MEMBER_TARGETED_AUDIENCES = new Set([
 
 export interface AnnouncementTargetingInput {
   targetAudience?: string | null;
-  audience?: StructuredAnnouncementAudience | string | null;
+  audience?: string | null;
   targetScope?: string | null;
   isMemberTargeted?: boolean | null;
   membersOnly?: boolean | null;
@@ -84,10 +82,7 @@ export function isMemberTargetedAnnouncement(
     return true;
   }
   const candidate = input.targetAudience ?? input.audience ?? input.targetScope ?? '';
-  if (!candidate) return false;
-  if (typeof candidate !== 'string') {
-    return candidate.gender.length > 0 || candidate.subgroups.length > 0 || candidate.levels.length > 0;
-  }
+  if (!candidate || typeof candidate !== 'string') return false;
   const normalized = candidate.trim().toLowerCase().replace(/\s+/g, '_');
   return MEMBER_TARGETED_AUDIENCES.has(normalized);
 }
@@ -104,35 +99,6 @@ function assertValidPublicVisibility(
     throw error;
   }
   return memberTargeted;
-}
-
-function canonicalAudience(input: CreateAnnouncementInput | EditRevisionAnnouncementInput): AnnouncementAudienceDto {
-  if (input.audience && typeof input.audience === 'object') {
-    return {
-      gender: [...new Set(input.audience.gender)],
-      subgroups: [...new Set(input.audience.subgroups)],
-      levels: [...new Set(input.audience.levels)],
-    };
-  }
-
-  const gender: Array<'Male' | 'Female'> = [];
-  const subgroups: string[] = [];
-  const levels: string[] = [];
-  const candidate = typeof input.audience === 'string'
-    ? input.audience
-    : input.targetAudience;
-
-  if (typeof candidate === 'string') {
-    const normalized = candidate.trim().toLowerCase();
-    if (normalized === 'male') gender.push('Male');
-    if (normalized === 'female') gender.push('Female');
-    if (/^(100|200|300|400|500)\s*level$/.test(normalized) ||
-        normalized === 'postgraduate' || normalized === 'alumni') {
-      levels.push(candidate.trim().replace(/(^|\s)\w/g, (part) => part.toUpperCase()));
-    }
-  }
-
-  return { gender, subgroups, levels };
 }
 
 /**
@@ -249,9 +215,11 @@ export const announcementsService = {
       priority: input.isUrgent ? 'Urgent' : (input.priority || 'Normal'),
       isUrgent: Boolean(input.isUrgent),
       isPublic: effectiveIsPublic,
-      audience: canonicalAudience(input),
       ...(input.expiresAt ? { expiresAt: input.expiresAt } : {}),
       ...(input.category ? { category: input.category } : {}),
+      ...(input.targetAudience !== undefined ? { targetAudience: input.targetAudience } : {}),
+      ...(input.audience !== undefined ? { audience: input.audience } : {}),
+      ...(input.targetScope !== undefined ? { targetScope: input.targetScope } : {}),
     };
 
     if (APP_CONFIG.features.useMockServices) {
@@ -364,12 +332,14 @@ export const announcementsService = {
     const payload: Record<string, any> = {
       title: data.title,
       message: data.message,
-      audience: canonicalAudience(data),
       ...(effectiveIsPublic !== undefined ? { isPublic: effectiveIsPublic } : {}),
       ...(data.priority !== undefined ? { priority: data.priority } : {}),
       ...(data.isUrgent !== undefined ? { isUrgent: Boolean(data.isUrgent) } : {}),
       ...(data.expiresAt !== undefined ? { expiresAt: data.expiresAt } : {}),
       ...(data.category !== undefined ? { category: data.category } : {}),
+      ...(data.targetAudience !== undefined ? { targetAudience: data.targetAudience } : {}),
+      ...(data.audience !== undefined ? { audience: data.audience } : {}),
+      ...(data.targetScope !== undefined ? { targetScope: data.targetScope } : {}),
     };
 
     if (APP_CONFIG.features.useMockServices) {

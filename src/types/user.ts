@@ -26,6 +26,7 @@ export interface UserProfile {
   capabilities?: string[];
   programDurationYears?: number; // 4 or 5 for undergraduate programmes
   isAlumni?: boolean;
+  createdAt?: string;
 }
 
 export interface Notification {

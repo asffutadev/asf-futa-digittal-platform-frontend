@@ -94,6 +94,10 @@ export const API_CONFIG = {
     content: {
       cms: '/content',
     },
+    pushSubscriptions: {
+      base: '/push-subscriptions',
+      vapidPublicKey: '/push-subscriptions/vapid-public-key',
+    },
     departments: '/departments',
   }
 };

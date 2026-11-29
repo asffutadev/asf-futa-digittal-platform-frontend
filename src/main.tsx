@@ -2,17 +2,14 @@ import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
+import { ensureServiceWorkerRegistration } from './utils/serviceWorker';
+
+if (import.meta.env.MODE !== 'test') {
+  void ensureServiceWorkerRegistration();
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
   </StrictMode>,
 );
-
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch((error) => {
-      console.warn('[PWA] Service worker registration failed:', error);
-    });
-  });
-}

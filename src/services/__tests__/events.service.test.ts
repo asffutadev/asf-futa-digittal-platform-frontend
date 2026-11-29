@@ -124,8 +124,8 @@ describe('Events Service', () => {
       data: {
         id: 'evt-created',
         title: 'Freshers Welcome',
-        programType: 'Physical',
-        guestMinister: 'Evang. Ojo',
+        category: 'Outreach',
+        speaker: 'Evang. Ojo',
         location: 'Main Hall',
         startTime: '2026-12-10T10:00:00Z',
       },
@@ -133,7 +133,7 @@ describe('Events Service', () => {
 
     const created = await eventsService.createEvent({
       title: 'Freshers Welcome',
-      programType: 'Physical',
+      programType: 'Outreach',
       guestMinister: 'Evang. Ojo',
       location: 'Main Hall',
       startTime: '2026-12-10T10:00:00Z',
@@ -142,11 +142,11 @@ describe('Events Service', () => {
     expect(postSpy).toHaveBeenCalledWith(
       '/events',
       expect.objectContaining({
-        programType: 'Physical',
-        guestMinister: 'Evang. Ojo',
+        category: 'Outreach',
+        speaker: 'Evang. Ojo',
       })
     );
-    expect(created.programType).toBe('Physical');
+    expect(created.programType).toBe('Outreach');
     expect(created.guestMinister).toBe('Evang. Ojo');
   });
 });

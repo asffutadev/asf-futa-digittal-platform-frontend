@@ -216,13 +216,22 @@ export class ApiClient {
     }
   }
 
-  async delete<T>(path: string): Promise<ApiResponse<T>> {
+  async delete<T>(path: string, body?: unknown): Promise<ApiResponse<T>> {
     try {
-      const response = await fetch(this.normalizeUrl(path), {
+      const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
+      const headers: Record<string, string> = { ...(this.getHeaders() as Record<string, string>) };
+      if (isFormData) {
+        delete headers['Content-Type'];
+      }
+      const init: RequestInit = {
         method: 'DELETE',
-        headers: this.getHeaders(),
+        headers,
         credentials: 'include',
-      });
+      };
+      if (body !== undefined) {
+        init.body = isFormData ? (body as FormData) : JSON.stringify(body);
+      }
+      const response = await fetch(this.normalizeUrl(path), init);
       return await this.processResponse<T>(response);
     } catch (err: any) {
       if (err.statusCode && err.code) {

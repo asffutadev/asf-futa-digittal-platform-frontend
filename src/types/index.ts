@@ -25,12 +25,6 @@ export type AnnouncementAudience =
   | 'executives'
   | 'internal';
 
-export interface StructuredAnnouncementAudience {
-  gender: Array<'Male' | 'Female'>;
-  subgroups: string[];
-  levels: string[];
-}
-
 export interface Announcement {
   id: string;
   title: string;
@@ -46,7 +40,7 @@ export interface Announcement {
   isUrgent?: boolean;
   isPublic?: boolean;
   targetAudience?: AnnouncementAudience | string;
-  audience?: AnnouncementAudience | StructuredAnnouncementAudience | string;
+  audience?: AnnouncementAudience | string;
   targetScope?: string;
   isMemberTargeted?: boolean;
   status?: 'Draft' | 'Pending Review' | 'Revision Requested' | 'Approved' | 'Published' | 'Archived';

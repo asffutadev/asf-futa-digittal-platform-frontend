@@ -9,16 +9,14 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom';
 import LivingTypographicHero from '../LivingTypographicHero';
 import { publicMediaService } from '../../../../services/media/media.service';
-import { DEFAULT_WEBSITE_COPY } from '../../../../services/websiteCopy/websiteCopy.service';
-import { SectionRenderer } from '../SectionRenderer';
 import {
   HERO_ENTRANCE_DURATION_MS,
   HERO_MOBILE_PRIMARY_CTA_LABEL,
   HERO_MOBILE_SECONDARY_CTA_LABEL,
   HERO_MOBILE_SUPPORTING_COPY,
-  HERO_SLIDES,
+  HERO_PROTOTYPE_SLIDES,
   HERO_VIEWING_DURATION_MS,
-} from '../cinematicHero.config';
+} from '../heroPrototype.config';
 
 let mockReduceMotion = false;
 
@@ -30,7 +28,7 @@ vi.mock('motion/react', async () => {
   };
 });
 
-describe('LivingTypographicHero', () => {
+describe('LivingTypographicHero Prototype', () => {
   beforeEach(() => {
     mockReduceMotion = false;
     vi.restoreAllMocks();
@@ -100,8 +98,6 @@ describe('LivingTypographicHero', () => {
     );
     expect(screen.getByTestId('hero-slide-counter')).toHaveTextContent('01 / 03');
     expect(screen.getByTestId('hero-slide-progress-track')).toBeInTheDocument();
-    expect(screen.queryByTestId('hero-classic-switch')).not.toBeInTheDocument();
-    expect(screen.queryByText(/classic hero/i)).not.toBeInTheDocument();
 
     const badgeEl = screen.getByTestId('hero-badge-pill');
     expect(badgeEl.className).toContain('rounded-[8px]');
@@ -137,40 +133,6 @@ describe('LivingTypographicHero', () => {
       expect(img).toBeInTheDocument();
       expect(img?.getAttribute('src')).toContain('chnickbm/image/upload/');
     });
-  });
-
-  it('keeps the cinematic hero when the legacy classic query parameter is present', () => {
-    const originalUrl = window.location.href;
-    window.history.replaceState({}, '', '/?hero=classic');
-
-    try {
-      render(
-        <MemoryRouter>
-          <SectionRenderer
-            section={{
-              id: 'sec-hero',
-              sectionKey: 'sec-hero',
-              type: 'hero',
-              title: 'Hero',
-              configuration: {},
-              order: 0,
-              status: 'published',
-              isVisible: true,
-              createdAt: '2026-01-01T00:00:00.000Z',
-              updatedAt: '2026-01-01T00:00:00.000Z',
-            }}
-            copy={DEFAULT_WEBSITE_COPY}
-          />
-        </MemoryRouter>
-      );
-
-      expect(screen.getByTestId('hero-slide-counter')).toHaveTextContent('01 / 03');
-      expect(screen.queryByTestId('hero-classic-switch')).not.toBeInTheDocument();
-      expect(screen.queryByText(/classic cms hero/i)).not.toBeInTheDocument();
-    } finally {
-      const { pathname, search, hash } = new URL(originalUrl);
-      window.history.replaceState({}, '', `${pathname}${search}${hash}`);
-    }
   });
 
   it('synchronizes word layers, badge, bottom label, counter, and distinct backend photography across slides', async () => {
@@ -209,7 +171,7 @@ describe('LivingTypographicHero', () => {
     await waitFor(() => {
       expect(screen.getByTestId('living-lockup-stage')).toHaveAttribute(
         'data-active-word',
-        HERO_SLIDES[2].activeWord
+        HERO_PROTOTYPE_SLIDES[2].activeWord
       );
     });
     expect(screen.getByTestId('hero-slide-counter')).toHaveTextContent('03 / 03');
@@ -508,11 +470,9 @@ describe('LivingTypographicHero', () => {
       // Compact mobile control dock renders single non-duplicated controls
       expect(screen.getByTestId('hero-mobile-control-dock')).toBeInTheDocument();
       expect(screen.getAllByRole('tablist')).toHaveLength(1);
-      expect(screen.getAllByRole('tab')).toHaveLength(HERO_SLIDES.length);
+      expect(screen.getAllByRole('tab')).toHaveLength(HERO_PROTOTYPE_SLIDES.length);
       expect(screen.getAllByRole('button', { name: 'Previous slide' })).toHaveLength(1);
       expect(screen.getAllByRole('button', { name: 'Next slide' })).toHaveLength(1);
-      expect(screen.queryByTestId('hero-classic-switch')).not.toBeInTheDocument();
-      expect(screen.queryByText(/classic hero/i)).not.toBeInTheDocument();
 
       const mobilePauseToggle = screen.getByTestId('hero-pause-toggle');
       expect(mobilePauseToggle).toHaveAttribute('aria-label', 'Pause slideshow');

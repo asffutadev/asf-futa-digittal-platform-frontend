@@ -21,3 +21,5 @@ export * from './departments/department.service';
 export * from './president/president.service';
 export * from './governance/governance.service';
 export * from './handover/handover.service';
+export * from './push/pushNotifications.service';
+

@@ -107,6 +107,13 @@ class AuthService {
     const departmentName = rawUser?.department || (departmentId ? getDepartmentName(departmentId) : '');
     const gender = (rawUser?.gender === 'Male' || rawUser?.gender === 'Female') ? rawUser.gender : null;
 
+    const createdAt =
+      typeof rawUser?.createdAt === 'string' && rawUser.createdAt.trim()
+        ? rawUser.createdAt
+        : typeof rawUser?.created_at === 'string' && rawUser.created_at.trim()
+        ? rawUser.created_at
+        : undefined;
+
     return {
       id: rawUser?.id || `usr_${Date.now()}`,
       name: rawUser?.name || '',
@@ -128,6 +135,7 @@ class AuthService {
       capabilities,
       programDurationYears: rawUser?.programDurationYears,
       isAlumni: membershipStatus === 'Alumni' || academicLevel === 'Alumni',
+      createdAt,
     };
   }
 
@@ -220,6 +228,13 @@ class AuthService {
         const normalized = this.normalizeUser(rawUser);
         // Note: Production session is managed via HttpOnly asf_session cookie.
         localStorage.setItem(APP_CONFIG.storageKeys.userSession, JSON.stringify(normalized));
+        if (!normalized.createdAt && normalized.id) {
+          try {
+            localStorage.setItem(`asf_push_prompt_anchor_${normalized.id}`, String(Date.now()));
+          } catch {
+            // ignore storage errors
+          }
+        }
         return { user: normalized, token: data.token || data.data?.token };
       }
       // Standard registration dispatches magic link (no immediate session)
@@ -243,6 +258,7 @@ class AuthService {
           roles: ['Member'],
           accountStatus: 'Active',
           membershipStatus: (payload.academicLevel || payload.level) === 'Alumni' ? 'Alumni' : 'Active Student',
+          createdAt: new Date().toISOString(),
         };
 
         const user = this.normalizeUser(rawUser);
@@ -597,6 +613,7 @@ class AuthService {
             dashboards: rawUser?.dashboards ?? cached?.dashboards,
             executiveOffices: rawUser?.executiveOffices ?? cached?.executiveOffices,
             capabilities: rawUser?.capabilities ?? cached?.capabilities,
+            createdAt: rawUser?.createdAt ?? rawUser?.created_at ?? cached?.createdAt,
           };
           const user = this.normalizeUser(mergedRawUser);
           localStorage.setItem(APP_CONFIG.storageKeys.userSession, JSON.stringify(user));
@@ -672,6 +689,7 @@ class AuthService {
         dashboards: rawUser?.dashboards ?? cached?.dashboards,
         executiveOffices: rawUser?.executiveOffices ?? cached?.executiveOffices,
         capabilities: rawUser?.capabilities ?? cached?.capabilities,
+        createdAt: rawUser?.createdAt ?? rawUser?.created_at ?? cached?.createdAt,
       };
       const normalized = this.normalizeUser(mergedRawUser);
       localStorage.setItem(APP_CONFIG.storageKeys.userSession, JSON.stringify(normalized));

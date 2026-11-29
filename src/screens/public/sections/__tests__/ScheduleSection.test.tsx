@@ -116,7 +116,7 @@ describe('ScheduleSection Concept A Redesign', () => {
     expect(screen.getByTestId('schedule-spotlight-loading')).toBeInTheDocument();
   });
 
-  it('renders real upcoming public events, excludes cancelled events, and does not infer a featured event from the public list', async () => {
+  it('renders real upcoming and featured events, excludes cancelled events, and formats Africa/Lagos dates/times', async () => {
     vi.spyOn(eventsService, 'getUpcomingEvents').mockResolvedValue(SAMPLE_UPCOMING_EVENTS);
     vi.spyOn(eventsService, 'getFeaturedEvent').mockResolvedValue(SAMPLE_FEATURED_EVENT);
 
@@ -132,17 +132,22 @@ describe('ScheduleSection Concept A Redesign', () => {
     // Active events rendered
     expect(screen.getByTestId('schedule-event-evt-1')).toBeInTheDocument();
     expect(screen.getByTestId('schedule-event-evt-2')).toBeInTheDocument();
-    expect(screen.getAllByText('Midweek Bible Study').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('Chapel of Faith Hall, FUTA').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('5:30 PM – 7:00 PM').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('Midweek Bible Study')).toBeInTheDocument();
+    expect(screen.getByText('Chapel of Faith Hall, FUTA')).toBeInTheDocument();
+    expect(screen.getByText('5:30 PM – 7:00 PM')).toBeInTheDocument();
 
     // Cancelled event excluded
     expect(screen.queryByText('Cancelled Outreach Rehearsal')).not.toBeInTheDocument();
 
-    // The public list must not manufacture a featured event from its first result.
-    expect(screen.queryByText('Sunday Worship Service')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('schedule-spotlight-event')).not.toBeInTheDocument();
+    // Spotlight renders featured event + imageUrl + preserved /events link
+    const spotlight = screen.getByTestId('schedule-spotlight-event');
+    expect(spotlight).toHaveTextContent('Sunday Worship Service');
+    expect(spotlight).toHaveTextContent('Rooted and Built Up in Christ');
+    expect(spotlight).toHaveTextContent('All Saints Sanctuary, FUTA');
     expect(screen.getByTestId('schedule-events-link')).toHaveAttribute('href', '/events');
+
+    const spotlightImg = await screen.findByAltText('Sunday Worship Service gathering at ASF FUTA');
+    expect(spotlightImg).toHaveAttribute('src', expect.stringContaining('sunday_service.jpg'));
   });
 
   it('handles missing optional fields gracefully without broken copy or layout errors', async () => {

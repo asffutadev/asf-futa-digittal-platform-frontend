@@ -125,8 +125,8 @@ export default function ScheduleSection({
     setScheduleStatus('loading');
 
     Promise.allSettled([
-      eventsService.getUpcomingEvents({ publicOnly: true }),
-      Promise.resolve(null),
+      eventsService.getUpcomingEvents(),
+      eventsService.getFeaturedEvent(),
     ])
       .then(([eventsRes, featuredRes]) => {
         if (!isMounted) return;
@@ -195,9 +195,9 @@ export default function ScheduleSection({
     }
   }, []);
 
-  // Public programme lists do not define an implicit featured event.
-  // Only an explicitly resolved backend featured event may appear in the spotlight.
-  const spotlightEvent = featuredEvent;
+  // Primary event to spotlight in "This Week at ASF"
+  const spotlightEvent =
+    featuredEvent || (upcomingEvents.length > 0 ? upcomingEvents[0] : null);
 
   const placementAsset = selectSpotlightPlacement(placements);
   const eventImageRaw = spotlightEvent?.imageUrl || spotlightEvent?.image;
@@ -380,16 +380,6 @@ export default function ScheduleSection({
                   );
                 })}
               </ul>
-            )}
-            {scheduleStatus === 'loaded' && visibleEvents.length > 0 && (
-              <a
-                href="/events"
-                data-testid="schedule-events-link"
-                className="group inline-flex items-center gap-2.5 min-h-[44px] font-sans text-[14px] font-semibold text-[#5B0617] hover:text-[#430411] transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#B99A68]"
-              >
-                <span>View full semester schedule</span>
-                <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-1" aria-hidden="true" />
-              </a>
             )}
 
             {scheduleStatus === 'loaded' &&

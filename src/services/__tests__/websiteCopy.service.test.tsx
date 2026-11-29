@@ -432,4 +432,58 @@ describe('Website CMS Authoritative Integration & Fallback Audit Verification', 
     expect(screen.getByText('Live v29')).toBeInTheDocument();
     expect(consoleErrorSpy).not.toHaveBeenCalled();
   });
+
+  it('9. Restores omitted section copy slices from DEFAULT_WEBSITE_COPY when those sections are active in CMS sections while preserving populated backend slices', async () => {
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+      if (url === '/api/content/website') {
+        return {
+          success: true,
+          data: {
+            id: '4e35ef1c-242b-4d91-9c7b-8a2927635a0f',
+            version: 116,
+            status: 'published',
+            copy: {
+              visit: {
+                headline: 'Visit Us',
+                introText: 'Come worship with us.',
+                step1Title: 'Show Up',
+                step1Desc: 'Come to a Sunday gathering.',
+                step2Title: 'Meet People',
+                step2Desc: 'Find a welcoming fellowship community.',
+                step3Title: 'Find Your Place',
+                step3Desc: 'Stay, grow, and serve.',
+                subheading: 'You are welcome.',
+                serviceTime: '8:00 AM',
+                locationName: 'Federal University of Technology, Akure',
+                serviceVenue: 'ASF Glory Tabernacle, FUTA Southgate',
+                visitHeadline: 'Come Worship With Us',
+                visitSubheading: 'You are welcome.',
+                directionsCtaText: 'Get Directions',
+                mainGatheringName: 'Sunday Worship Service',
+              },
+            },
+            sections: DEFAULT_WEBSITE_SECTIONS,
+          },
+        } as any;
+      }
+      return { success: true, data: [] } as any;
+    });
+
+    render(
+      <MemoryRouter>
+        <PublicHome />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(DEFAULT_WEBSITE_COPY.hero.headline);
+    });
+
+    expect(screen.getByText(DEFAULT_WEBSITE_COPY.about.headline)).toBeInTheDocument();
+    expect(screen.getByText(DEFAULT_WEBSITE_COPY.about.worshipTitle)).toBeInTheDocument();
+    expect(screen.getByText(DEFAULT_WEBSITE_COPY.life.heading)).toBeInTheDocument();
+    expect(screen.getByText(DEFAULT_WEBSITE_COPY.cta.heading)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Visit Us' })).toBeInTheDocument();
+    expect(screen.getByText('ASF Glory Tabernacle, FUTA Southgate')).toBeInTheDocument();
+  });
 });

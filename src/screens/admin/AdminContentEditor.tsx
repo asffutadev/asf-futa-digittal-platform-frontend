@@ -187,13 +187,7 @@ export const AdminContentEditor: React.FC = () => {
         setSavedAudiencePresent(Boolean(existingAudience));
         setSavedMemberTargetedFlag(memberTargeted);
         setAudienceTouched(false);
-        const existingAudienceValue =
-          typeof existingAudience === 'string'
-            ? existingAudience
-            : existingAudience
-              ? 'members'
-              : (memberTargeted ? 'members' : 'all');
-        setTargetAudience(existingAudienceValue);
+        setTargetAudience(existingAudience || (memberTargeted ? 'members' : 'all'));
         setIsPublic(memberTargeted ? false : Boolean(ann.isPublic));
         setAuthor(ann.author || 'Publicity Coordinator');
         setStatus((ann.status as ContentStatus) || 'Draft');

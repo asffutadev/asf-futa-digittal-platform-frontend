@@ -4,9 +4,10 @@
  */
 
 import React, { useState } from 'react';
-import { Notification } from '../types';
-import { mockNotifications } from '../data/mockData';
+import { Notification, UserProfile } from '../types';
+import { authService } from '../services/auth/auth.service';
 import EmptyState from '../components/EmptyState';
+import PushNotificationSettings from '../components/notifications/PushNotificationSettings';
 import { 
   CheckCheck, 
   Trash2, 
@@ -16,7 +17,6 @@ import {
   GraduationCap, 
   BookOpen, 
   Megaphone,
-  BellRing
 } from 'lucide-react';
 
 interface NotificationsProps {
@@ -24,15 +24,27 @@ interface NotificationsProps {
   onMarkAllAsRead: () => void;
   onClearAll: () => void;
   onToggleRead: (id: string) => void;
+  currentUser?: UserProfile | null;
 }
 
 export default function Notifications({ 
   notifications, 
   onMarkAllAsRead, 
   onClearAll, 
-  onToggleRead 
+  onToggleRead,
+  currentUser,
 }: NotificationsProps) {
   const [toastMessage, setToastMessage] = useState('');
+
+  const isAuthenticated =
+    currentUser !== undefined
+      ? Boolean(currentUser)
+      : Boolean(authService.getCurrentUser());
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(''), 3000);
+  };
 
   const getCategoryIcon = (category: string) => {
     switch (category) {
@@ -46,21 +58,19 @@ export default function Notifications({
 
   const handleMarkReadClick = () => {
     onMarkAllAsRead();
-    setToastMessage('All notifications marked as read.');
-    setTimeout(() => setToastMessage(''), 3000);
+    showToast('All notifications marked as read.');
   };
 
   const handleClearClick = () => {
     onClearAll();
-    setToastMessage('Notifications cleared successfully.');
-    setTimeout(() => setToastMessage(''), 3000);
+    showToast('Notifications cleared successfully.');
   };
 
   return (
-    <div className="flex-1 p-5 max-w-lg mx-auto w-full space-y-6 select-none" id="notifications-screen">
+    <div className="flex-1 p-4 sm:p-6 max-w-2xl mx-auto w-full space-y-6 select-none" id="notifications-screen">
       
       {/* Title with action triggers */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-[var(--color-text-primary)]">Notifications</h2>
           <p className="text-xs text-[var(--color-text-secondary)] mt-0.5">Stay updated with official fellowship updates</p>
@@ -70,16 +80,18 @@ export default function Notifications({
           <div className="flex gap-1">
             <button
               onClick={handleMarkReadClick}
-              className="p-2 rounded-full hover:bg-[var(--color-primary-tint)] text-[var(--color-primary)] transition-colors"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full hover:bg-[var(--color-primary-tint)] text-[var(--color-primary)] transition-colors cursor-pointer"
               title="Mark all as read"
+              aria-label="Mark all as read"
               id="notif-mark-read-btn"
             >
               <CheckCheck className="w-5 h-5" />
             </button>
             <button
               onClick={handleClearClick}
-              className="p-2 rounded-full hover:bg-red-50 text-[var(--color-error)] transition-colors"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full hover:bg-red-50 text-[var(--color-error)] transition-colors cursor-pointer"
               title="Clear all"
+              aria-label="Clear all"
               id="notif-clear-btn"
             >
               <Trash2 className="w-5 h-5" />
@@ -87,6 +99,12 @@ export default function Notifications({
           </div>
         )}
       </div>
+
+      {/* Browser Push Notifications Management */}
+      <PushNotificationSettings
+        isAuthenticated={isAuthenticated}
+        onStatusToast={showToast}
+      />
 
       {/* Notifications List or Empty State */}
       {notifications.length === 0 ? (
@@ -170,7 +188,7 @@ export default function Notifications({
       {/* Dynamic Toast popup notifier */}
       {toastMessage && (
         <div 
-          className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-[var(--color-text-primary)] text-white text-xs px-4 py-3 rounded-xl shadow-lg border border-white/10 max-w-sm w-[90%] flex items-start gap-2 animate-bounce z-50 leading-relaxed"
+          className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-[var(--color-text-primary)] text-white text-xs px-4 py-3 rounded-xl shadow-lg border border-white/10 max-w-sm w-[90%] flex items-start gap-2 z-50 leading-relaxed"
           id="notif-toast-popup"
         >
           <div className="bg-white/10 p-1 rounded-full text-[var(--color-accent)] shrink-0">
