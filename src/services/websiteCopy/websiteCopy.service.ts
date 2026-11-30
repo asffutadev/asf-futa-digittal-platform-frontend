@@ -55,7 +55,7 @@ export const DEFAULT_WEBSITE_COPY: WebsiteCopyModel = {
     locationName: "Federal University of Technology, Akure",
     mainGatheringName: "Sunday Worship Service",
     serviceTime: "8:00 AM",
-    serviceVenue: "TBD (Official Venue)",
+    serviceVenue: "ASF Glory Tabernacle, Off Illoyin Street, FUTA Southgate, Akure, Ondo State, Nigeria",
     directionsCtaText: "Get Directions"
   },
   cta: {
