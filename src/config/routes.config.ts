@@ -58,6 +58,7 @@ export const ROUTES = {
   ADMIN_CONTENT: '/admin/content',
   ADMIN_CONTENT_EDITOR: '/admin/content/editor',
   ADMIN_CONTENT_PREVIEW: '/admin/content/preview',
+  ADMIN_BIBLE_STUDY: '/admin/bible-study',
   ADMIN_MEDIA: '/admin/media',
   ADMIN_SETTINGS: '/admin/settings',
   ADMIN_LEADERSHIP: '/admin/leadership',

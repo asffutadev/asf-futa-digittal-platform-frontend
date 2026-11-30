@@ -110,7 +110,7 @@ export default function PublicFooter() {
   };
 
   return (
-    <footer className="w-full bg-[#18181B] text-white py-16 sm:py-24 px-4 sm:px-6 lg:px-8 font-body-md">
+    <footer id="public-footer" className="w-full bg-[#18181B] text-white py-16 sm:py-24 px-4 sm:px-6 lg:px-8 font-body-md scroll-mt-20">
       <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-12 lg:gap-8">
         
         <div className="lg:col-span-2 flex flex-col gap-4">
@@ -200,7 +200,7 @@ export default function PublicFooter() {
               target="_blank"
               rel="noopener noreferrer"
               aria-label={link.ariaLabel}
-              className="w-10 h-10 rounded-xl bg-white/5 hover:bg-[#5B0617] text-white/80 hover:text-white border border-white/10 hover:border-[#5B0617] flex items-center justify-center transition-all focus:outline-none focus:ring-2 focus:ring-white/50"
+              className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-[4px] bg-white/5 hover:bg-[#5B0617] text-white/80 hover:text-white border border-white/10 hover:border-[#B99A68]/50 flex items-center justify-center transition-all focus:outline-none focus:ring-2 focus:ring-white/50"
             >
               {link.icon}
             </a>

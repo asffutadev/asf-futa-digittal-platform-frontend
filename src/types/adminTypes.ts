@@ -423,6 +423,7 @@ export interface AdminContentItem {
   mode?: 'In-Person' | 'Online / Zoom' | 'Hybrid';
   
   // Announcement visibility & targeting fields
+  imageUrl?: string;
   isPublic?: boolean;
   targetAudience?: string;
   audience?: string;

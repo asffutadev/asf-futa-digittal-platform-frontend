@@ -8,6 +8,8 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { AdminSidebar, isAdminRouteActive } from '../AdminSidebar';
+import { computeEffectivePermissions } from '../../../data/adminData';
+import { PermissionKey } from '../../../types/adminTypes';
 
 const mockNavigate = vi.fn();
 
@@ -187,8 +189,30 @@ describe('AdminSidebar accessibility, mobile drawer, and permission visibility',
 
     expect(screen.getByText('EXECUTIVE CONTEXT')).toBeInTheDocument();
     expect(screen.getByText('Announcements')).toBeInTheDocument();
+    expect(screen.queryByText('Bible Study')).not.toBeInTheDocument();
     expect(screen.queryByText('Members Directory')).not.toBeInTheDocument();
     expect(screen.queryByText('System Health')).not.toBeInTheDocument();
+  });
+
+  it('shows Bible Study navigation link to Publicity Coordinator and navigates to /admin/bible-study', () => {
+    const pubPerms = computeEffectivePermissions('Publicity Coordinator');
+    render(
+      <MemoryRouter initialEntries={['/admin/dashboard']}>
+        <AdminSidebar
+          activeRole="Publicity Coordinator"
+          isMobileOpen={false}
+          onCloseMobile={vi.fn()}
+          hasPermission={(key: PermissionKey) => Boolean(pubPerms[key])}
+        />
+      </MemoryRouter>
+    );
+
+    const bibleStudyBtn = document.getElementById('admin-nav-bible-study');
+    expect(bibleStudyBtn).toBeInTheDocument();
+    expect(bibleStudyBtn).toHaveTextContent('Bible Study');
+
+    fireEvent.click(bibleStudyBtn!);
+    expect(mockNavigate).toHaveBeenCalledWith('/admin/bible-study');
   });
 
   it('navigates to destination and closes mobile drawer on nav item click', () => {

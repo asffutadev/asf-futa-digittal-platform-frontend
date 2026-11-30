@@ -9,6 +9,7 @@ import { UserProfile, Notification, UserRole } from './types';
 import { mockNotifications } from './data/mockData';
 import { useDevState, devStateStore } from './dev/simulations/devState';
 import { isAuthorizedAdminRole } from './types/adminTypes';
+import { lazyWithRetry } from './utils/lazyWithRetry';
 
 // Eager Core Screens
 import Home from './screens/Home';
@@ -18,73 +19,74 @@ import BottomNav from './components/BottomNav';
 import { ReminderOffset } from './types';
 
 // Public & Authentication Screens (Lazy-loaded for Phase 3.4C.3 route code-splitting)
-const PublicHome = React.lazy(() => import('./screens/public/PublicHome'));
-const Welcome = React.lazy(() => import('./screens/Welcome'));
-const SignIn = React.lazy(() => import('./screens/SignIn'));
-const Register = React.lazy(() => import('./screens/Register'));
-const CheckEmail = React.lazy(() => import('./screens/CheckEmail'));
-const WelcomeBack = React.lazy(() => import('./screens/WelcomeBack'));
+const PublicHome = lazyWithRetry(() => import('./screens/public/PublicHome'));
+const Welcome = lazyWithRetry(() => import('./screens/Welcome'));
+const SignIn = lazyWithRetry(() => import('./screens/SignIn'));
+const Register = lazyWithRetry(() => import('./screens/Register'));
+const CheckEmail = lazyWithRetry(() => import('./screens/CheckEmail'));
+const WelcomeBack = lazyWithRetry(() => import('./screens/WelcomeBack'));
 
 // Member Utility Screens (Lazy-loaded for Phase 3.4B.5 route code-splitting)
-const Profile = React.lazy(() => import('./screens/Profile'));
-const Notifications = React.lazy(() => import('./screens/Notifications'));
-const SettingsPage = React.lazy(() => import('./screens/SettingsPage'));
-const BookmarksPage = React.lazy(() => import('./screens/BookmarksPage'));
-const HelpSupportPage = React.lazy(() => import('./screens/HelpSupportPage'));
+const Profile = lazyWithRetry(() => import('./screens/Profile'));
+const Notifications = lazyWithRetry(() => import('./screens/Notifications'));
+const SettingsPage = lazyWithRetry(() => import('./screens/SettingsPage'));
+const BookmarksPage = lazyWithRetry(() => import('./screens/BookmarksPage'));
+const HelpSupportPage = lazyWithRetry(() => import('./screens/HelpSupportPage'));
 
 // Events and Announcements Screens (Lazy-loaded for Phase 3.4B.4 route code-splitting)
-const AnnouncementHome = React.lazy(() => import('./screens/AnnouncementHome'));
-const AnnouncementDetail = React.lazy(() => import('./screens/AnnouncementDetail'));
-const EventHome = React.lazy(() => import('./screens/EventHome'));
-const EventSchedule = React.lazy(() => import('./screens/EventSchedule'));
-const EventDetail = React.lazy(() => import('./screens/EventDetail'));
+const AnnouncementHome = lazyWithRetry(() => import('./screens/AnnouncementHome'));
+const AnnouncementDetail = lazyWithRetry(() => import('./screens/AnnouncementDetail'));
+const EventHome = lazyWithRetry(() => import('./screens/EventHome'));
+const EventSchedule = lazyWithRetry(() => import('./screens/EventSchedule'));
+const EventDetail = lazyWithRetry(() => import('./screens/EventDetail'));
 
 // Holy Bible, Bible Study, and Hymnal Screens (Lazy-loaded for Phase 3.4B.3 route code-splitting)
-const BibleHome = React.lazy(() => import('./screens/BibleHome'));
-const BibleReaderPage = React.lazy(() => import('./screens/BibleReaderPage'));
-const BibleSearchPage = React.lazy(() => import('./screens/BibleSearchPage'));
-const BibleStudyHome = React.lazy(() => import('./screens/BibleStudyHome'));
-const BibleStudyReader = React.lazy(() => import('./screens/BibleStudyReader'));
-const BibleStudyArchive = React.lazy(() => import('./screens/BibleStudyArchive'));
-const HymnHome = React.lazy(() => import('./screens/HymnHome'));
-const HymnReader = React.lazy(() => import('./screens/HymnReader'));
+const BibleHome = lazyWithRetry(() => import('./screens/BibleHome'));
+const BibleReaderPage = lazyWithRetry(() => import('./screens/BibleReaderPage'));
+const BibleSearchPage = lazyWithRetry(() => import('./screens/BibleSearchPage'));
+const BibleStudyHome = lazyWithRetry(() => import('./screens/BibleStudyHome'));
+const BibleStudyReader = lazyWithRetry(() => import('./screens/BibleStudyReader'));
+const BibleStudyArchive = lazyWithRetry(() => import('./screens/BibleStudyArchive'));
+const HymnHome = lazyWithRetry(() => import('./screens/HymnHome'));
+const HymnReader = lazyWithRetry(() => import('./screens/HymnReader'));
 
 // Foundational School Screens (Lazy-loaded for Phase 3.4B.2 route code-splitting)
-const FSHome = React.lazy(() => import('./screens/FSHome'));
-const FSMaterials = React.lazy(() => import('./screens/FSMaterials'));
-const FSReader = React.lazy(() => import('./screens/FSReader'));
-const FSRestricted = React.lazy(() => import('./screens/FSRestricted'));
-const FSOffline = React.lazy(() => import('./screens/FSOffline'));
+const FSHome = lazyWithRetry(() => import('./screens/FSHome'));
+const FSMaterials = lazyWithRetry(() => import('./screens/FSMaterials'));
+const FSReader = lazyWithRetry(() => import('./screens/FSReader'));
+const FSRestricted = lazyWithRetry(() => import('./screens/FSRestricted'));
+const FSOffline = lazyWithRetry(() => import('./screens/FSOffline'));
 
 // Admin Platform Screens (Lazy-loaded for Phase 3.4B.1 route code-splitting)
-const AdminLayout = React.lazy(() => import('./screens/admin/AdminLayout').then(m => ({ default: m.AdminLayout })));
-const AdminEntry = React.lazy(() => import('./screens/admin/AdminEntry').then(m => ({ default: m.AdminEntry })));
-const AdminDashboard = React.lazy(() => import('./screens/admin/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
-const AdminContentLibrary = React.lazy(() => import('./screens/admin/AdminContentLibrary').then(m => ({ default: m.AdminContentLibrary })));
-const AdminContentEditor = React.lazy(() => import('./screens/admin/AdminContentEditor').then(m => ({ default: m.AdminContentEditor })));
-const AdminContentPreview = React.lazy(() => import('./screens/admin/AdminContentPreview').then(m => ({ default: m.AdminContentPreview })));
-const AdminMediaLibrary = React.lazy(() => import('./screens/admin/AdminMediaLibrary').then(m => ({ default: m.AdminMediaLibrary })));
-const AdminMembers = React.lazy(() => import('./screens/admin/AdminMembers').then(m => ({ default: m.AdminMembers })));
-const AdminEvents = React.lazy(() => import('./screens/admin/AdminEvents').then(m => ({ default: m.AdminEvents })));
-const AdminSettings = React.lazy(() => import('./screens/admin/AdminSettings').then(m => ({ default: m.AdminSettings })));
-const AdminLeadership = React.lazy(() => import('./screens/admin/AdminLeadership').then(m => ({ default: m.AdminLeadership })));
-const AdminHandover = React.lazy(() => import('./screens/admin/AdminHandover').then(m => ({ default: m.AdminHandover })));
-const AdminGovernance = React.lazy(() => import('./screens/admin/AdminGovernance').then(m => ({ default: m.AdminGovernance })));
-const AdminGovernanceDetail = React.lazy(() => import('./screens/admin/AdminGovernanceDetail').then(m => ({ default: m.AdminGovernanceDetail })));
-const AdminSystemHealth = React.lazy(() => import('./screens/admin/AdminSystemHealth').then(m => ({ default: m.AdminSystemHealth })));
-const AdminTechnicalLogs = React.lazy(() => import('./screens/admin/AdminTechnicalLogs').then(m => ({ default: m.AdminTechnicalLogs })));
-const AdminSystemConfiguration = React.lazy(() => import('./screens/admin/AdminSystemConfiguration').then(m => ({ default: m.AdminSystemConfiguration })));
-const AdminRoleAssignmentExecution = React.lazy(() => import('./screens/admin/AdminRoleAssignmentExecution').then(m => ({ default: m.AdminRoleAssignmentExecution })));
-const AdminWebsiteContentEditor = React.lazy(() => import('./screens/admin/AdminWebsiteContentEditor').then(m => ({ default: m.AdminWebsiteContentEditor })));
-const AdminPresidentAnalytics = React.lazy(() => import('./screens/admin/AdminPresidentAnalytics').then(m => ({ default: m.AdminPresidentAnalytics })));
+const AdminLayout = lazyWithRetry(() => import('./screens/admin/AdminLayout').then(m => ({ default: m.AdminLayout })));
+const AdminEntry = lazyWithRetry(() => import('./screens/admin/AdminEntry').then(m => ({ default: m.AdminEntry })));
+const AdminDashboard = lazyWithRetry(() => import('./screens/admin/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
+const AdminContentLibrary = lazyWithRetry(() => import('./screens/admin/AdminContentLibrary').then(m => ({ default: m.AdminContentLibrary })));
+const AdminContentEditor = lazyWithRetry(() => import('./screens/admin/AdminContentEditor').then(m => ({ default: m.AdminContentEditor })));
+const AdminContentPreview = lazyWithRetry(() => import('./screens/admin/AdminContentPreview').then(m => ({ default: m.AdminContentPreview })));
+const AdminMediaLibrary = lazyWithRetry(() => import('./screens/admin/AdminMediaLibrary').then(m => ({ default: m.AdminMediaLibrary })));
+const AdminMembers = lazyWithRetry(() => import('./screens/admin/AdminMembers').then(m => ({ default: m.AdminMembers })));
+const AdminEvents = lazyWithRetry(() => import('./screens/admin/AdminEvents').then(m => ({ default: m.AdminEvents })));
+const AdminSettings = lazyWithRetry(() => import('./screens/admin/AdminSettings').then(m => ({ default: m.AdminSettings })));
+const AdminLeadership = lazyWithRetry(() => import('./screens/admin/AdminLeadership').then(m => ({ default: m.AdminLeadership })));
+const AdminHandover = lazyWithRetry(() => import('./screens/admin/AdminHandover').then(m => ({ default: m.AdminHandover })));
+const AdminGovernance = lazyWithRetry(() => import('./screens/admin/AdminGovernance').then(m => ({ default: m.AdminGovernance })));
+const AdminGovernanceDetail = lazyWithRetry(() => import('./screens/admin/AdminGovernanceDetail').then(m => ({ default: m.AdminGovernanceDetail })));
+const AdminSystemHealth = lazyWithRetry(() => import('./screens/admin/AdminSystemHealth').then(m => ({ default: m.AdminSystemHealth })));
+const AdminTechnicalLogs = lazyWithRetry(() => import('./screens/admin/AdminTechnicalLogs').then(m => ({ default: m.AdminTechnicalLogs })));
+const AdminSystemConfiguration = lazyWithRetry(() => import('./screens/admin/AdminSystemConfiguration').then(m => ({ default: m.AdminSystemConfiguration })));
+const AdminRoleAssignmentExecution = lazyWithRetry(() => import('./screens/admin/AdminRoleAssignmentExecution').then(m => ({ default: m.AdminRoleAssignmentExecution })));
+const AdminWebsiteContentEditor = lazyWithRetry(() => import('./screens/admin/AdminWebsiteContentEditor').then(m => ({ default: m.AdminWebsiteContentEditor })));
+const AdminBibleStudyDashboard = lazyWithRetry(() => import('./screens/admin/AdminBibleStudyDashboard').then(m => ({ default: m.AdminBibleStudyDashboard })));
+const AdminPresidentAnalytics = lazyWithRetry(() => import('./screens/admin/AdminPresidentAnalytics').then(m => ({ default: m.AdminPresidentAnalytics })));
 
 // Foundational School Admin Platform Screens (Lazy-loaded)
-const AdminFSStudents = React.lazy(() => import('./screens/admin/AdminFSStudents').then(m => ({ default: m.AdminFSStudents })));
-const AdminFSAdmissions = React.lazy(() => import('./screens/admin/AdminFSAdmissions').then(m => ({ default: m.AdminFSAdmissions })));
-const AdminFSTeachers = React.lazy(() => import('./screens/admin/AdminFSTeachers').then(m => ({ default: m.AdminFSTeachers })));
-const AdminFSClasses = React.lazy(() => import('./screens/admin/AdminFSClasses').then(m => ({ default: m.AdminFSClasses })));
-const AdminFSMaterials = React.lazy(() => import('./screens/admin/AdminFSMaterials').then(m => ({ default: m.AdminFSMaterials })));
-const AdminFSActivity = React.lazy(() => import('./screens/admin/AdminFSActivity').then(m => ({ default: m.AdminFSActivity })));
+const AdminFSStudents = lazyWithRetry(() => import('./screens/admin/AdminFSStudents').then(m => ({ default: m.AdminFSStudents })));
+const AdminFSAdmissions = lazyWithRetry(() => import('./screens/admin/AdminFSAdmissions').then(m => ({ default: m.AdminFSAdmissions })));
+const AdminFSTeachers = lazyWithRetry(() => import('./screens/admin/AdminFSTeachers').then(m => ({ default: m.AdminFSTeachers })));
+const AdminFSClasses = lazyWithRetry(() => import('./screens/admin/AdminFSClasses').then(m => ({ default: m.AdminFSClasses })));
+const AdminFSMaterials = lazyWithRetry(() => import('./screens/admin/AdminFSMaterials').then(m => ({ default: m.AdminFSMaterials })));
+const AdminFSActivity = lazyWithRetry(() => import('./screens/admin/AdminFSActivity').then(m => ({ default: m.AdminFSActivity })));
 
 import { AdminRouteGuard } from './components/admin/AdminRouteGuard';
 import { AdminLoadingFallback } from './components/admin/AdminLoadingFallback';
@@ -1187,6 +1189,16 @@ function AppContent() {
             <AdminRouteGuard requiredPermission="announcements.view" moduleName="Preview Announcement" requiredScope="Publicity & Editorial Desk">
               <AdminLazyWrapper message="Loading announcement preview...">
                 <AdminContentPreview />
+              </AdminLazyWrapper>
+            </AdminRouteGuard>
+          } 
+        />
+        <Route 
+          path="bible-study" 
+          element={
+            <AdminRouteGuard requiredPermission="bibleStudy.view" moduleName="Bible Study Outlines & Curriculum" requiredScope="Publicity Coordinator">
+              <AdminLazyWrapper message="Loading Bible study workspace...">
+                <AdminBibleStudyDashboard />
               </AdminLazyWrapper>
             </AdminRouteGuard>
           } 

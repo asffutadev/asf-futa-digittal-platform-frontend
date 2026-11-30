@@ -10,6 +10,7 @@ import {
   Calendar,
   ImageIcon,
   Globe,
+  BookOpen,
   ChevronRight,
   Plus,
   RefreshCw,
@@ -21,7 +22,8 @@ import {
 import { AdminContextType } from './AdminLayout';
 import { announcementsService, isMemberTargetedAnnouncement } from '../../services/announcements/announcements.service';
 import { eventsService } from '../../services/events/events.service';
-import { Announcement, EventItem } from '../../types';
+import { bibleStudyService } from '../../services/bibleStudy/bibleStudy.service';
+import { Announcement, EventItem, BibleStudyItem } from '../../types';
 
 export const AdminPublicityDashboard: React.FC = () => {
   const navigate = useNavigate();
@@ -33,12 +35,15 @@ export const AdminPublicityDashboard: React.FC = () => {
   const canViewEvents = hasPermission('events.view');
   const canViewMedia = hasPermission('media.view');
   const canViewWebsite = hasPermission('website.view');
+  const canViewBibleStudy = hasPermission('bibleStudy.view');
 
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [events, setEvents] = useState<EventItem[]>([]);
+  const [bibleStudies, setBibleStudies] = useState<BibleStudyItem[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [announcementsError, setAnnouncementsError] = useState<string | null>(null);
   const [eventsError, setEventsError] = useState<string | null>(null);
+  const [bibleStudiesError, setBibleStudiesError] = useState<boolean>(false);
 
   const isMountedRef = useRef(true);
   const inFlightRef = useRef(false);
@@ -56,11 +61,13 @@ export const AdminPublicityDashboard: React.FC = () => {
     setIsLoading(true);
     setAnnouncementsError(null);
     setEventsError(null);
+    setBibleStudiesError(false);
 
     try {
-      const [annRes, evtRes] = await Promise.allSettled([
+      const [annRes, evtRes, bsRes] = await Promise.allSettled([
         canViewAnnouncements ? announcementsService.getAnnouncements() : Promise.resolve([] as Announcement[]),
         canViewEvents ? eventsService.getEvents() : Promise.resolve([] as EventItem[]),
+        canViewBibleStudy ? bibleStudyService.getStudies() : Promise.resolve([] as BibleStudyItem[]),
       ]);
 
       if (!isMountedRef.current) return;
@@ -80,13 +87,20 @@ export const AdminPublicityDashboard: React.FC = () => {
         const err: any = evtRes.reason;
         setEventsError(err?.message || 'Unable to load events from the server.');
       }
+
+      if (bsRes.status === 'fulfilled') {
+        setBibleStudies(Array.isArray(bsRes.value) ? bsRes.value : []);
+      } else {
+        setBibleStudies([]);
+        setBibleStudiesError(true);
+      }
     } finally {
       inFlightRef.current = false;
       if (isMountedRef.current) {
         setIsLoading(false);
       }
     }
-  }, [canViewAnnouncements, canViewEvents]);
+  }, [canViewAnnouncements, canViewEvents, canViewBibleStudy]);
 
   useEffect(() => {
     loadPublicityData();
@@ -131,7 +145,7 @@ export const AdminPublicityDashboard: React.FC = () => {
             Welcome back, Coordinator
           </h1>
           <p className="text-xs sm:text-sm text-[#52525B] mt-1 max-w-2xl">
-            Manage announcements, oversee event promotions, curate the fellowship photo gallery, and keep the public website up to date.
+            Manage Bible study outlines, announcements, event promotions, the fellowship photo gallery, and public website copy.
           </p>
         </div>
 
@@ -145,6 +159,17 @@ export const AdminPublicityDashboard: React.FC = () => {
             <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
           </button>
+
+          {canViewBibleStudy && (
+            <button
+              onClick={() => navigate('/admin/bible-study')}
+              className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-[#5B0617] text-[#5B0617] hover:bg-[#5B0617]/5 text-xs font-bold transition-all"
+              id="publicity-bible-study-btn"
+            >
+              <BookOpen className="w-4 h-4" />
+              <span>Bible Study Outlines</span>
+            </button>
+          )}
 
           {canCreateAnnouncement && (
             <button
@@ -223,6 +248,37 @@ export const AdminPublicityDashboard: React.FC = () => {
 
       {/* Task List / Operational Modules */}
       <section className="flex flex-col gap-3.5">
+
+        {/* Manage Bible Study Outlines */}
+        {canViewBibleStudy && (
+          <div
+            onClick={() => navigate('/admin/bible-study')}
+            className="group bg-white rounded-2xl border border-[#E4E4E7] p-5 sm:p-6 flex items-center gap-4 sm:gap-6 hover:border-[#5B0617] hover:shadow-md transition-all duration-200 cursor-pointer"
+            id="publicity-module-bible-study"
+          >
+            <div className="w-12 h-12 rounded-full bg-[#FFDADA] flex items-center justify-center shrink-0 text-[#5B0617] group-hover:scale-105 transition-transform">
+              <BookOpen className="w-6 h-6" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="text-base sm:text-lg font-bold text-[#18181B] group-hover:text-[#5B0617] transition-colors">
+                  Upload &amp; Edit Bible Study
+                </h3>
+                <span className="px-2 py-0.5 bg-[#FAF8F5] text-[#5B0617] border border-[#5B0617]/20 text-[10px] font-bold rounded-full" id="publicity-bible-study-badge">
+                  {isLoading
+                    ? 'Loading...'
+                    : bibleStudiesError
+                    ? 'PDF & Series'
+                    : `${bibleStudies.length} ${bibleStudies.length === 1 ? 'Outline' : 'Outlines'}`}
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm text-[#52525B] mt-0.5">
+                Upload syllabus PDFs, create study series, edit lesson outlines, reschedule Tuesdays, and publish weekly Bible studies.
+              </p>
+            </div>
+            <ChevronRight className="w-5 h-5 text-[#E4E4E7] group-hover:text-[#5B0617] group-hover:translate-x-1 transition-all shrink-0" />
+          </div>
+        )}
 
         {/* Manage Announcements */}
         {canViewAnnouncements && (

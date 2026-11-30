@@ -407,6 +407,24 @@ describe('pushNotifications.service', () => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
+    it('handles 404 when backend push routes are not deployed yet as vapid_unavailable', async () => {
+      setupBrowserPushEnv({ permission: 'granted' });
+      const fetchMock = vi.fn().mockResolvedValueOnce({
+        ok: false,
+        status: 404,
+        statusText: '',
+        json: async () => {
+          throw new Error('Unexpected HTML 404 body');
+        },
+      });
+      global.fetch = fetchMock as any;
+
+      const res = await pushNotificationsService.enableBrowserNotifications(true);
+      expect(res.status).toBe('vapid_unavailable');
+      expect(res.errorCode).toBe('PUSH_ENDPOINTS_UNAVAILABLE');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
     it('keeps notifications NOT enabled when backend PUT fails even though browser granted permission', async () => {
       setupBrowserPushEnv({ permission: 'granted' });
       global.fetch = vi

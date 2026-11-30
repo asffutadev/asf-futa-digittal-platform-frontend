@@ -51,7 +51,7 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
   availableRoles,
   onToggleMobileNav,
   isMobileNavOpen,
-  unreadCount = 2
+  unreadCount = 0
 }) => {
   const navigate = useNavigate();
   const [isRoleMenuOpen, setIsRoleMenuOpen] = useState(false);

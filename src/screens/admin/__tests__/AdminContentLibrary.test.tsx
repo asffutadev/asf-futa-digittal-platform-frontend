@@ -234,3 +234,66 @@ describe('AdminContentLibrary Shared Table Migration', () => {
     expect(screen.getAllByText('LESSON 1')[0]).toBeInTheDocument();
   });
 });
+
+describe('AdminContentLibrary Publicity Coordinator Announcements Mode', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockOutletContext = {
+      activeRole: 'Publicity Coordinator',
+      contentItems: [...mockContentItems],
+      deleteContent: vi.fn(),
+      updateContentStatus: vi.fn(),
+      addContent: vi.fn(),
+    };
+  });
+
+  it('loads announcements from announcementsService and excludes Bible Study outline terminology', async () => {
+    const { announcementsService } = await import('../../../services/announcements/announcements.service');
+    vi.spyOn(announcementsService, 'getAnnouncements').mockResolvedValue([
+      {
+        id: 'ann-db-1',
+        title: 'Sunday Thanksgiving Service',
+        message: 'Join us this Sunday at 8am.',
+        content: 'Join us this Sunday at 8am.',
+        excerpt: 'Join us this Sunday at 8am.',
+        category: 'Service',
+        publishedAt: '2026-11-20T08:00:00.000Z',
+        author: 'Publicity Coordinator',
+        status: 'Published',
+        isPublic: true,
+        isMemberTargeted: false,
+      },
+    ]);
+
+    render(
+      <MemoryRouter>
+        <AdminContentLibrary />
+      </MemoryRouter>
+    );
+
+    const table = await screen.findByRole('table', { name: 'Announcements Library' });
+    expect(table).toBeInTheDocument();
+    expect(screen.getAllByText('Sunday Thanksgiving Service')[0]).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /New Announcement/i })).toBeInTheDocument();
+
+    // Must NOT show Bible Study outline headings or buttons
+    expect(screen.queryByText('Key Scripture')).not.toBeInTheDocument();
+    expect(screen.queryByText('Upload Study (PDF)')).not.toBeInTheDocument();
+    expect(screen.queryByText('New Study Outline')).not.toBeInTheDocument();
+    expect(screen.queryByText(/LESSON 1/i)).not.toBeInTheDocument();
+  });
+
+  it('renders No Announcements Found empty state when no announcements exist', async () => {
+    const { announcementsService } = await import('../../../services/announcements/announcements.service');
+    vi.spyOn(announcementsService, 'getAnnouncements').mockResolvedValue([]);
+
+    render(
+      <MemoryRouter>
+        <AdminContentLibrary />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('No Announcements Found')).toBeInTheDocument();
+    expect(screen.queryByText('No Outlines Found')).not.toBeInTheDocument();
+  });
+});

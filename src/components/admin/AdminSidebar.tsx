@@ -187,6 +187,14 @@ export const ADMIN_NAV_ITEMS: NavItem[] = [
     category: 'core'
   },
   {
+    id: 'bible-study',
+    label: 'Bible Study',
+    path: '/admin/bible-study',
+    icon: BookOpen,
+    requiredPermission: 'bibleStudy.view',
+    category: 'core'
+  },
+  {
     id: 'events',
     label: 'Events',
     path: '/admin/events',
