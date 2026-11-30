@@ -35,9 +35,10 @@ export class ApiClient {
       : response.status === 429
       ? 'TOO_MANY_REQUESTS'
       : 'HTTP_ERROR';
+    const statusSuffix = response.statusText?.trim() ? `: ${response.statusText.trim()}` : '';
     let errorMessage = response.status === 429
       ? 'Too many attempts. Please wait a while before trying again.'
-      : `API Error ${response.status}: ${response.statusText}`;
+      : `API Error ${response.status}${statusSuffix}`;
     let errorDetails: unknown = undefined;
 
     try {

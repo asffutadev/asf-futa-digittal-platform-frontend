@@ -5,7 +5,7 @@
 
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import VisitSection from '../VisitSection';
 import { publicMediaService } from '../../../../services/media/media.service';
 import { imageCacheService } from '../../../../services/image/imageCache.service';
@@ -102,5 +102,38 @@ describe('VisitSection Concept A Redesign', () => {
       'src',
       expect.stringContaining('visit_welcome.jpg')
     );
+  });
+
+  it('renders accessible First-Time Visitor Q&A Accordion with keyboard navigation and verified CMS gathering answers', async () => {
+    vi.spyOn(publicMediaService, 'getPlacements').mockReturnValue(new Promise(() => {}));
+
+    render(<VisitSection visitContent={SAMPLE_VISIT_CONFIRMED_COPY} />);
+
+    expect(screen.getByTestId('visit-faq-section')).toBeInTheDocument();
+    const firstTrigger = screen.getByTestId('visit-faq-trigger-background');
+    const secondTrigger = screen.getByTestId('visit-faq-trigger-gathering-details');
+    const thirdTrigger = screen.getByTestId('visit-faq-trigger-weekly-schedule');
+
+    // First question starts open
+    expect(firstTrigger).toHaveAttribute('aria-expanded', 'true');
+    expect(secondTrigger).toHaveAttribute('aria-expanded', 'false');
+
+    // Keyboard ArrowDown moves focus from first trigger to second trigger
+    firstTrigger.focus();
+    fireEvent.keyDown(firstTrigger, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(secondTrigger);
+
+    // Clicking second trigger expands gathering details with dynamic confirmed CMS venue
+    fireEvent.click(secondTrigger);
+    expect(secondTrigger).toHaveAttribute('aria-expanded', 'true');
+    expect(firstTrigger).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByTestId('visit-faq-panel-gathering-details')).toHaveTextContent(
+      'Chapel of Faith, FUTA North Gate'
+    );
+
+    // Expanding third trigger reveals Member Portal action link
+    fireEvent.click(thirdTrigger);
+    expect(thirdTrigger).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('link', { name: 'Open Member Portal' })).toHaveAttribute('href', '/portal');
   });
 });

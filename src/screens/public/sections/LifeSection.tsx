@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useCallback, useMemo } from 'react';
-import { ArrowRight } from 'lucide-react';
-import { motion, useReducedMotion } from 'motion/react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight, Expand, X } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ImageWithFallback } from '../../../components/common/ImageWithFallback';
 import { useWebsiteCopy } from '../../../hooks/useWebsiteCopy';
 import { LifeSectionCopy } from '../../../types/websiteCopy';
@@ -252,70 +252,309 @@ function resolveDocumentaryPlates(
 
 function DocumentaryFigure({
   plate,
+  plateIndex,
   shouldReduceMotion,
   testId,
+  onInspect,
+  triggerRef,
 }: {
   plate: ResolvedPlate;
+  plateIndex: number;
   shouldReduceMotion: boolean | null;
   testId: string;
+  onInspect: (index: number, triggerEl: HTMLButtonElement | null) => void;
+  triggerRef: (el: HTMLButtonElement | null) => void;
 }) {
   return (
     <figure
       data-testid={testId}
       data-placement-key={plate.placementKey ?? undefined}
-      className="group rounded-[4px] overflow-hidden border border-[#D5CEC7] bg-[#FFFFFF]"
+      className="group rounded-[4px] overflow-hidden border border-[#D5CEC7] bg-[#FFFFFF] transition-colors duration-200 hover:border-[#B99A68]"
     >
-      <div className={`${plate.aspectClass} w-full overflow-hidden bg-[#F3E8EA] relative`}>
-        {plate.optimizedUrl ? (
-          <ImageWithFallback
-            src={plate.optimizedUrl}
-            fallbackType={plate.fallbackType}
-            preset="card"
-            aspectRatio=""
-            alt={plate.altText}
-            loading="lazy"
-            decoding="async"
-            style={{ objectPosition: plate.objectPosition }}
-            className={
-              shouldReduceMotion
-                ? 'w-full h-full block'
-                : 'w-full h-full block transition-transform duration-700 ease-out lg:group-hover:scale-[1.02]'
-            }
-          />
-        ) : (
-          <div
-            data-testid={`${testId}-fallback`}
-            className="w-full h-full bg-[#F3E8EA] p-6 flex flex-col justify-between relative"
-          >
-            <div
-              className="pointer-events-none absolute inset-3 border border-[#B99A68]/35 rounded-[2px]"
-              aria-hidden="true"
+      <button
+        ref={triggerRef}
+        type="button"
+        data-testid={`${testId}-trigger`}
+        onClick={(e) => onInspect(plateIndex, e.currentTarget)}
+        aria-label={`Inspect ${plate.plateNumber}: ${plate.themeTitle}`}
+        className="w-full text-left block cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5B0617]"
+      >
+        <div className={`${plate.aspectClass} w-full overflow-hidden bg-[#F3E8EA] relative`}>
+          {plate.optimizedUrl ? (
+            <ImageWithFallback
+              src={plate.optimizedUrl}
+              fallbackType={plate.fallbackType}
+              preset="card"
+              aspectRatio=""
+              alt={plate.altText}
+              loading="lazy"
+              decoding="async"
+              style={{ objectPosition: plate.objectPosition }}
+              className={
+                shouldReduceMotion
+                  ? 'w-full h-full block'
+                  : 'w-full h-full block transition-transform duration-700 ease-out lg:group-hover:scale-[1.02]'
+              }
             />
-            <div className="relative z-10 flex items-center justify-between gap-2">
-              <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#5B0617]">
-                ASF · FUTA Campus
-              </span>
-              <AnglicanCrossMark className="w-4 h-4 text-[#B99A68] shrink-0" />
+          ) : (
+            <div
+              data-testid={`${testId}-fallback`}
+              className="w-full h-full bg-[#F3E8EA] p-6 flex flex-col justify-between relative"
+            >
+              <div
+                className="pointer-events-none absolute inset-3 border border-[#B99A68]/35 rounded-[2px]"
+                aria-hidden="true"
+              />
+              <div className="relative z-10 flex items-center justify-between gap-2">
+                <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#5B0617]">
+                  ASF · FUTA Campus
+                </span>
+                <AnglicanCrossMark className="w-4 h-4 text-[#B99A68] shrink-0" />
+              </div>
+              <p className="relative z-10 font-body-reading italic text-[17px] text-[#430411] leading-[1.35] max-w-[26ch]">
+                {plate.caption}
+              </p>
             </div>
-            <p className="relative z-10 font-body-reading italic text-[17px] text-[#430411] leading-[1.35] max-w-[26ch]">
+          )}
+        </div>
+
+        <figcaption className="px-4 py-3.5 border-t border-[#E8E2DC] bg-[#FFFFFF] flex items-start justify-between gap-4">
+          <div className="space-y-0.5">
+            <p className="font-mono tabular-nums text-[11px] uppercase tracking-[0.16em] text-[#5B0617] font-medium">
+              {plate.plateNumber} · {plate.themeTitle}
+            </p>
+            <p className="font-sans text-[13.5px] text-[#242326]/85 leading-[1.5]">
               {plate.caption}
             </p>
           </div>
-        )}
-      </div>
-
-      <figcaption className="px-4 py-3.5 border-t border-[#E8E2DC] bg-[#FFFFFF] flex items-start justify-between gap-4">
-        <div className="space-y-0.5">
-          <p className="font-mono tabular-nums text-[11px] uppercase tracking-[0.16em] text-[#5B0617] font-medium">
-            {plate.plateNumber} · {plate.themeTitle}
-          </p>
-          <p className="font-sans text-[13.5px] text-[#242326]/85 leading-[1.5]">
-            {plate.caption}
-          </p>
-        </div>
-        <span className="w-1.5 h-1.5 bg-[#B99A68] mt-1.5 shrink-0" aria-hidden="true" />
-      </figcaption>
+          <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[#77716D] group-hover:text-[#5B0617] transition-colors mt-1 shrink-0">
+            <span className="hidden sm:inline">View</span>
+            <Expand className="w-3.5 h-3.5 text-[#B99A68] group-hover:text-[#5B0617] transition-colors" aria-hidden="true" />
+          </span>
+        </figcaption>
+      </button>
     </figure>
+  );
+}
+
+function DocumentaryPlateLightbox({
+  plates,
+  activeIndex,
+  shouldReduceMotion,
+  onClose,
+  onSelectIndex,
+}: {
+  plates: ResolvedPlate[];
+  activeIndex: number | null;
+  shouldReduceMotion: boolean | null;
+  onClose: () => void;
+  onSelectIndex: (index: number) => void;
+}) {
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  const isOpen = activeIndex !== null && activeIndex >= 0 && activeIndex < plates.length;
+  const activePlate = isOpen ? plates[activeIndex] : null;
+  const total = plates.length;
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    // Focus close button on mount for predictable keyboard navigation
+    const raf = window.requestAnimationFrame(() => {
+      closeBtnRef.current?.focus();
+    });
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+        return;
+      }
+      if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        onSelectIndex((activeIndex + 1) % total);
+        return;
+      }
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        onSelectIndex((activeIndex - 1 + total) % total);
+        return;
+      }
+      if (event.key === 'Tab' && dialogRef.current) {
+        const focusable = Array.from(
+          dialogRef.current.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
+          )
+        );
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, activeIndex, total, onClose, onSelectIndex]);
+
+  const highResUrl = activePlate
+    ? buildLifeImageSrc(activePlate.asset?.url, 1600) ?? activePlate.optimizedUrl
+    : undefined;
+
+  return (
+    <AnimatePresence>
+      {isOpen && activePlate && (
+        <motion.div
+          key="life-lightbox-overlay"
+          data-testid="life-lightbox-overlay"
+          initial={shouldReduceMotion ? false : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={shouldReduceMotion ? undefined : { opacity: 0 }}
+          transition={{ duration: shouldReduceMotion ? 0 : 0.18, ease: CONCEPT_A_EASE }}
+          onClick={onClose}
+          className="fixed inset-0 z-50 bg-[#1B080D]/92 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 lg:p-10"
+        >
+          <motion.div
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="life-lightbox-title"
+            data-testid="life-lightbox-dialog"
+            initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.985, y: 8 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={shouldReduceMotion ? undefined : { opacity: 0, scale: 0.985, y: 8 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.22, ease: CONCEPT_A_EASE }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-4xl rounded-[4px] border border-[#B99A68]/35 bg-[#FDFBF9] text-[#242326] shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
+          >
+            {/* Top Editorial Register Bar */}
+            <div className="px-4 sm:px-6 py-3.5 border-b border-[#D5CEC7] bg-[#FFFFFF] flex items-center justify-between gap-4 shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="h-px w-5 bg-[#B99A68] shrink-0" aria-hidden="true" />
+                <p className="font-mono tabular-nums text-[11px] uppercase tracking-[0.18em] text-[#5B0617] font-medium truncate">
+                  {activePlate.plateNumber} · 0{activeIndex! + 1} / 0{total}
+                </p>
+              </div>
+              <button
+                ref={closeBtnRef}
+                type="button"
+                data-testid="life-lightbox-close"
+                onClick={onClose}
+                aria-label="Close plate viewer"
+                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-[4px] border border-[#D5CEC7] text-[#242326] hover:bg-[#F3E8EA] hover:text-[#5B0617] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5B0617]"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            {/* Plate Image / Architectural Fallback Stage */}
+            <div className="relative bg-[#18070B] flex items-center justify-center overflow-hidden min-h-[260px] sm:min-h-[380px] max-h-[60vh]">
+              {highResUrl ? (
+                <ImageWithFallback
+                  src={highResUrl}
+                  fallbackType={activePlate.fallbackType}
+                  preset="card"
+                  aspectRatio=""
+                  alt={activePlate.altText}
+                  style={{ objectPosition: activePlate.objectPosition }}
+                  className="w-full max-h-[60vh] object-contain"
+                />
+              ) : (
+                <div
+                  data-testid="life-lightbox-fallback"
+                  className="w-full min-h-[300px] sm:min-h-[380px] bg-[#F3E8EA] p-8 sm:p-12 flex flex-col justify-between relative"
+                >
+                  <div
+                    className="pointer-events-none absolute inset-4 border border-[#B99A68]/40 rounded-[2px]"
+                    aria-hidden="true"
+                  />
+                  <div className="relative z-10 flex items-center justify-between gap-4">
+                    <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#5B0617]">
+                      ASF · FUTA Campus Archive
+                    </span>
+                    <AnglicanCrossMark className="w-5 h-5 text-[#B99A68] shrink-0" />
+                  </div>
+                  <p className="relative z-10 font-body-reading italic text-[22px] sm:text-[26px] text-[#430411] leading-[1.35] max-w-[34ch]">
+                    {activePlate.caption}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {/* Caption & Sequential Controls */}
+            <div className="px-4 sm:px-6 py-4 sm:py-5 border-t border-[#D5CEC7] bg-[#FFFFFF] flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0">
+              <div className="space-y-1">
+                <h3
+                  id="life-lightbox-title"
+                  className="font-body-reading font-semibold text-[20px] sm:text-[22px] text-[#5B0617] leading-[1.2]"
+                >
+                  {activePlate.themeTitle}
+                </h3>
+                <p className="font-sans text-[14px] text-[#242326]/85 leading-[1.55]">
+                  {activePlate.caption}
+                </p>
+              </div>
+
+              <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+                <div className="flex items-center gap-1 mr-1" aria-label="Plate selector">
+                  {plates.map((p, idx) => {
+                    const selected = idx === activeIndex;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => onSelectIndex(idx)}
+                        aria-label={`View ${p.plateNumber}: ${p.themeTitle}`}
+                        aria-current={selected ? 'true' : undefined}
+                        className={`min-w-[34px] min-h-[36px] px-1.5 font-mono tabular-nums text-[11px] rounded-[2px] border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#5B0617] ${
+                          selected
+                            ? 'bg-[#5B0617] text-[#FFFFFF] border-[#5B0617]'
+                            : 'bg-[#FDFBF9] text-[#5E5854] border-[#D5CEC7] hover:border-[#5B0617] hover:text-[#5B0617]'
+                        }`}
+                      >
+                        0{idx + 1}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  data-testid="life-lightbox-prev"
+                  onClick={() => onSelectIndex((activeIndex! - 1 + total) % total)}
+                  aria-label="Previous plate"
+                  className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-[4px] border border-[#D5CEC7] bg-[#FDFBF9] text-[#242326] hover:bg-[#F3E8EA] hover:text-[#5B0617] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#5B0617]"
+                >
+                  <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  data-testid="life-lightbox-next"
+                  onClick={() => onSelectIndex((activeIndex! + 1) % total)}
+                  aria-label="Next plate"
+                  className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-[4px] border border-[#D5CEC7] bg-[#FDFBF9] text-[#242326] hover:bg-[#F3E8EA] hover:text-[#5B0617] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#5B0617]"
+                >
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 
@@ -324,6 +563,9 @@ export default function LifeSection({ lifeContent }: LifeSectionProps = {}) {
   const life = lifeContent ?? fallbackLife;
   const { placements } = useMediaPlacements(ALL_LIFE_PLACEMENT_KEYS as string[]);
   const shouldReduceMotion = useReducedMotion();
+  const [activePlateIndex, setActivePlateIndex] = useState<number | null>(null);
+  const triggerRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const lastTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   const canAnimateInView =
     !shouldReduceMotion &&
@@ -333,6 +575,18 @@ export default function LifeSection({ lifeContent }: LifeSectionProps = {}) {
   const plates = useMemo(() => resolveDocumentaryPlates(placements), [placements]);
   const [anchorPlate, portraitLeftPlate, landscapeCenterPlate, portraitRightPlate, closingPlate] =
     plates;
+
+  const handleInspectPlate = useCallback((index: number, triggerEl: HTMLButtonElement | null) => {
+    lastTriggerRef.current = triggerEl ?? triggerRefs.current[index] ?? null;
+    setActivePlateIndex(index);
+  }, []);
+
+  const handleCloseLightbox = useCallback(() => {
+    setActivePlateIndex(null);
+    window.requestAnimationFrame(() => {
+      lastTriggerRef.current?.focus();
+    });
+  }, []);
 
   const headingLines = (life?.heading ?? '').split('\n');
   const supportingParagraphs = (life?.supportingCopy ?? '')
@@ -428,8 +682,13 @@ export default function LifeSection({ lifeContent }: LifeSectionProps = {}) {
           >
             <DocumentaryFigure
               plate={anchorPlate}
+              plateIndex={0}
               shouldReduceMotion={shouldReduceMotion}
               testId="life-plate-anchor"
+              onInspect={handleInspectPlate}
+              triggerRef={(el) => {
+                triggerRefs.current[0] = el;
+              }}
             />
           </motion.div>
         </div>
@@ -477,16 +736,26 @@ export default function LifeSection({ lifeContent }: LifeSectionProps = {}) {
             <div className="md:col-span-4">
               <DocumentaryFigure
                 plate={portraitLeftPlate}
+                plateIndex={1}
                 shouldReduceMotion={shouldReduceMotion}
                 testId="life-plate-portrait-left"
+                onInspect={handleInspectPlate}
+                triggerRef={(el) => {
+                  triggerRefs.current[1] = el;
+                }}
               />
             </div>
 
             <div className="md:col-span-4 md:pt-8 flex flex-col gap-6">
               <DocumentaryFigure
                 plate={landscapeCenterPlate}
+                plateIndex={2}
                 shouldReduceMotion={shouldReduceMotion}
                 testId="life-plate-landscape-center"
+                onInspect={handleInspectPlate}
+                triggerRef={(el) => {
+                  triggerRefs.current[2] = el;
+                }}
               />
               <div className="bg-[#F3E8EA]/55 border-t border-b border-[#D5CEC7] px-5 py-5">
                 <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#5B0617] mb-2">
@@ -501,8 +770,13 @@ export default function LifeSection({ lifeContent }: LifeSectionProps = {}) {
             <div className="md:col-span-4">
               <DocumentaryFigure
                 plate={portraitRightPlate}
+                plateIndex={3}
                 shouldReduceMotion={shouldReduceMotion}
                 testId="life-plate-portrait-right"
+                onInspect={handleInspectPlate}
+                triggerRef={(el) => {
+                  triggerRefs.current[3] = el;
+                }}
               />
             </div>
           </div>
@@ -519,8 +793,13 @@ export default function LifeSection({ lifeContent }: LifeSectionProps = {}) {
           <div className="lg:col-span-7">
             <DocumentaryFigure
               plate={closingPlate}
+              plateIndex={4}
               shouldReduceMotion={shouldReduceMotion}
               testId="life-plate-closing"
+              onInspect={handleInspectPlate}
+              triggerRef={(el) => {
+                triggerRefs.current[4] = el;
+              }}
             />
           </div>
 
@@ -565,6 +844,14 @@ export default function LifeSection({ lifeContent }: LifeSectionProps = {}) {
           </div>
         </motion.div>
       </div>
+
+      <DocumentaryPlateLightbox
+        plates={plates}
+        activeIndex={activePlateIndex}
+        shouldReduceMotion={shouldReduceMotion}
+        onClose={handleCloseLightbox}
+        onSelectIndex={setActivePlateIndex}
+      />
     </section>
   );
 }

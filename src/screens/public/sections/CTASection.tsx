@@ -69,10 +69,8 @@ export default function CTASection({ ctaContent }: CTASectionProps = {}) {
       aria-labelledby="cta-heading"
       className="scroll-mt-20 bg-[#430411] text-[#FFFFFF] py-20 sm:py-24 lg:py-32 relative overflow-x-clip border-t border-[#5B0617]"
     >
-      {/* Subtle ambient lighting */}
-      <div className="absolute inset-0 z-0 pointer-events-none" aria-hidden="true">
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[700px] bg-[#5B0617]/30 rounded-full blur-[120px]" />
-      </div>
+      {/* Subtle architectural inset rule */}
+      <div className="pointer-events-none absolute inset-4 sm:inset-8 border border-[#B99A68]/15 rounded-[2px] z-0" aria-hidden="true" />
 
       <div className="max-w-[1200px] mx-auto px-5 sm:px-8 lg:px-10 relative z-10">
         <motion.div
@@ -82,12 +80,14 @@ export default function CTASection({ ctaContent }: CTASectionProps = {}) {
           transition={{ duration: 0.48, ease: CONCEPT_A_EASE }}
           className="max-w-3xl mx-auto text-center flex flex-col items-center gap-8"
         >
-          {/* Editorial Register Badge */}
-          <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-[#5B0617] border border-[#B99A68]/30">
+          {/* Editorial Register Line */}
+          <div className="inline-flex items-center gap-3">
+            <span className="h-px w-6 bg-[#B99A68]" aria-hidden="true" />
             <AnglicanCrossMark className="w-3.5 h-3.5 text-[#B99A68]" />
             <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#F3E8EA] font-medium">
               ASF FUTA · Anglican Communion
             </span>
+            <span className="h-px w-6 bg-[#B99A68]" aria-hidden="true" />
           </div>
 
           <div className="space-y-4">

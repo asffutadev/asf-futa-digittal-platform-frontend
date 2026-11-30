@@ -486,4 +486,49 @@ describe('Website CMS Authoritative Integration & Fallback Audit Verification', 
     expect(screen.getByRole('heading', { name: 'Visit Us' })).toBeInTheDocument();
     expect(screen.getByText('ASF Glory Tabernacle, FUTA Southgate')).toBeInTheDocument();
   });
+
+  it('10. Hydrates DEFAULT_WEBSITE_SECTIONS and DEFAULT_WEBSITE_COPY when backend returns an uninitialized CMS record (copy: {}, sections: [], publishedAt: null), but preserves an explicitly published empty config', async () => {
+    const explicitlyPublishedEmpty = normalizeWebsiteConfiguration({
+      id: 'published-empty-id',
+      version: 2,
+      status: 'published',
+      copy: {},
+      sections: [],
+      publishedAt: '2026-11-30T10:00:00.000Z',
+    });
+    expect(explicitlyPublishedEmpty.sections).toHaveLength(0);
+
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+      if (url === '/api/content/website') {
+        return {
+          success: true,
+          data: {
+            id: '0b282d63-7cf5-40a9-a057-75924a5c652a',
+            version: 1,
+            status: 'published',
+            copy: {},
+            sections: [],
+            publishedAt: null,
+            themeId: 'classic-auditoria',
+          },
+        } as any;
+      }
+      return { success: true, data: [] } as any;
+    });
+
+    render(
+      <MemoryRouter>
+        <PublicHome />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(DEFAULT_WEBSITE_COPY.hero.headline);
+    });
+
+    expect(screen.getByText(DEFAULT_WEBSITE_COPY.about.headline)).toBeInTheDocument();
+    expect(screen.getByText(DEFAULT_WEBSITE_COPY.life.heading)).toBeInTheDocument();
+    expect(screen.getByText(DEFAULT_WEBSITE_COPY.visit.headline)).toBeInTheDocument();
+    expect(screen.getByText(DEFAULT_WEBSITE_COPY.cta.heading)).toBeInTheDocument();
+  });
 });

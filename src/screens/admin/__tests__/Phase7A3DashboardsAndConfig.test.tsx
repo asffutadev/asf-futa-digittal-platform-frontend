@@ -244,6 +244,35 @@ describe('Phase 7A.3 Remediation: Dashboards, FS Admissions Classes, FSMaterials
         expect(getEvtSpy).not.toHaveBeenCalled();
       });
     });
+
+    it('exposes Bible Study upload & edit module to Publicity Coordinator and navigates to /admin/bible-study', async () => {
+      vi.spyOn(announcementsService, 'getAnnouncements').mockResolvedValue([]);
+      vi.spyOn(eventsService, 'getEvents').mockResolvedValue([]);
+
+      const pubPerms = computeEffectivePermissions('Publicity Coordinator');
+      expect(pubPerms['bibleStudy.view']).toBe(true);
+      expect(pubPerms['bibleStudy.create']).toBe(true);
+      expect(pubPerms['bibleStudy.edit']).toBe(true);
+      expect(pubPerms['bibleStudy.import']).toBe(true);
+      expect(pubPerms['bibleStudy.publish']).toBe(true);
+
+      render(
+        <MemoryRouter>
+          <AdminPublicityDashboard />
+        </MemoryRouter>
+      );
+
+      await waitFor(() => {
+        expect(document.getElementById('publicity-bible-study-badge')).not.toHaveTextContent('Loading...');
+      });
+
+      const bsCard = document.getElementById('publicity-module-bible-study');
+      expect(bsCard).toBeInTheDocument();
+      expect(bsCard).toHaveTextContent(/Upload & Edit Bible Study/i);
+
+      fireEvent.click(bsCard!);
+      expect(mockNavigate).toHaveBeenCalledWith('/admin/bible-study');
+    });
   });
 
   describe('AdminFSAdmissions Active Class Dropdown Filtering (Fix 2)', () => {

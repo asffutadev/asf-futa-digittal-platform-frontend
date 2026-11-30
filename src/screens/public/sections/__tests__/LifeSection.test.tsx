@@ -222,4 +222,62 @@ describe('LifeSection Concept A Documentary Essay', () => {
 
     expect(await screen.findByTestId('life-plate-anchor-fallback')).toBeInTheDocument();
   });
+
+  it('opens interactive Documentary Plate Lightbox, steps across plates with controls/keyboard, and closes cleanly', async () => {
+    vi.spyOn(publicMediaService, 'getPlacements').mockResolvedValue(FULL_CMS_PLACEMENTS);
+
+    render(<LifeSection lifeContent={SAMPLE_LIFE_COPY} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('life-plate-anchor-trigger')).toBeInTheDocument();
+    });
+
+    // Click Plate 01 trigger
+    const anchorTrigger = screen.getByTestId('life-plate-anchor-trigger');
+    fireEvent.click(anchorTrigger);
+
+    const dialog = await screen.findByTestId('life-lightbox-dialog');
+    expect(dialog).toHaveAttribute('role', 'dialog');
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(screen.getByText('Plate 01 · 01 / 05')).toBeInTheDocument();
+
+    // Advance via Next button -> Plate 02
+    fireEvent.click(screen.getByTestId('life-lightbox-next'));
+    expect(await screen.findByText('Plate 02 · 02 / 05')).toBeInTheDocument();
+
+    // Advance via ArrowRight keyboard -> Plate 03
+    fireEvent.keyDown(document, { key: 'ArrowRight' });
+    expect(await screen.findByText('Plate 03 · 03 / 05')).toBeInTheDocument();
+
+    // Step backward via ArrowLeft keyboard -> Plate 02
+    fireEvent.keyDown(document, { key: 'ArrowLeft' });
+    expect(await screen.findByText('Plate 02 · 02 / 05')).toBeInTheDocument();
+
+    // Dismiss via Escape
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByTestId('life-lightbox-dialog')).not.toBeInTheDocument();
+    });
+  });
+
+  it('opens fallback architectural plate inside lightbox when CMS photos are unavailable', async () => {
+    const emptyPlacements: Record<string, MediaAsset | null> = {};
+    ALL_LIFE_PLACEMENT_KEYS.forEach((key) => {
+      emptyPlacements[key] = null;
+    });
+    vi.spyOn(publicMediaService, 'getPlacements').mockResolvedValue(emptyPlacements);
+
+    render(<LifeSection lifeContent={SAMPLE_LIFE_COPY} />);
+
+    const closingTrigger = await screen.findByTestId('life-plate-closing-trigger');
+    fireEvent.click(closingTrigger);
+
+    expect(await screen.findByTestId('life-lightbox-fallback')).toBeInTheDocument();
+    expect(screen.getByText('Plate 05 · 05 / 05')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('life-lightbox-close'));
+    await waitFor(() => {
+      expect(screen.queryByTestId('life-lightbox-dialog')).not.toBeInTheDocument();
+    });
+  });
 });

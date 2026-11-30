@@ -55,7 +55,7 @@ export const DEFAULT_WEBSITE_COPY: WebsiteCopyModel = {
     locationName: "Federal University of Technology, Akure",
     mainGatheringName: "Sunday Worship Service",
     serviceTime: "8:00 AM",
-    serviceVenue: "ASF Glory Tabernacle, Off Illoyin Street, FUTA Southgate, Akure, Ondo State, Nigeria",
+    serviceVenue: "TBD (Official Venue)",
     directionsCtaText: "Get Directions"
   },
   cta: {
@@ -288,34 +288,44 @@ export function normalizeWebsiteConfiguration(data: any): WebsiteConfiguration {
   };
 
   const rawSections: any[] = Array.isArray(raw.sections) ? raw.sections : [];
-  const normalizedSections: DynamicWebsiteSection[] = rawSections.map((s, index) => {
-    const inferredCoreKey = s.type ? coreKeyByType[s.type as ControlledSectionType] : undefined;
-    const key = s.sectionKey || inferredCoreKey || s.id || `sec-${index}`;
-    const isCore = isCoreWebsiteSection({
-      id: s.id,
-      sectionKey: key,
-      isCore: s.isCore,
-      type: s.type
-    });
-    return {
-      id: s.id || key,
-      sectionKey: key,
-      isCore,
-      type: s.type || 'text_image',
-      title: s.title ?? '',
-      subtitle: s.subtitle ?? undefined,
-      description: s.description ?? undefined,
-      imageUrl: s.imageUrl ?? undefined,
-      items: Array.isArray(s.items) ? s.items : undefined,
-      configuration: s.configuration || s.config || {},
-      order: typeof s.order === 'number' ? s.order : index + 1,
-      status: s.status || raw.status || 'published',
-      isVisible: typeof s.isVisible === 'boolean' ? s.isVisible : true,
-      createdAt: s.createdAt ?? '',
-      updatedAt: s.updatedAt ?? '',
-      updatedBy: s.updatedBy ?? raw.updatedBy ?? undefined
-    };
-  });
+  const isUninitializedCmsRecord =
+    rawSections.length === 0 &&
+    Object.keys(rawCopy).length === 0 &&
+    !raw.publishedAt;
+
+  const normalizedSections: DynamicWebsiteSection[] = isUninitializedCmsRecord
+    ? DEFAULT_WEBSITE_SECTIONS.map((s) => ({
+        ...s,
+        configuration: s.configuration ? { ...s.configuration } : {},
+      }))
+    : rawSections.map((s, index) => {
+        const inferredCoreKey = s.type ? coreKeyByType[s.type as ControlledSectionType] : undefined;
+        const key = s.sectionKey || inferredCoreKey || s.id || `sec-${index}`;
+        const isCore = isCoreWebsiteSection({
+          id: s.id,
+          sectionKey: key,
+          isCore: s.isCore,
+          type: s.type
+        });
+        return {
+          id: s.id || key,
+          sectionKey: key,
+          isCore,
+          type: s.type || 'text_image',
+          title: s.title ?? '',
+          subtitle: s.subtitle ?? undefined,
+          description: s.description ?? undefined,
+          imageUrl: s.imageUrl ?? undefined,
+          items: Array.isArray(s.items) ? s.items : undefined,
+          configuration: s.configuration || s.config || {},
+          order: typeof s.order === 'number' ? s.order : index + 1,
+          status: s.status || raw.status || 'published',
+          isVisible: typeof s.isVisible === 'boolean' ? s.isVisible : true,
+          createdAt: s.createdAt ?? '',
+          updatedAt: s.updatedAt ?? '',
+          updatedBy: s.updatedBy ?? raw.updatedBy ?? undefined
+        };
+      });
 
   const presentSectionTypes = new Set(normalizedSections.map((s) => s.type));
 
@@ -345,8 +355,14 @@ export function normalizeWebsiteConfiguration(data: any): WebsiteConfiguration {
       rawCopy.cta,
       presentSectionTypes.has('cta') ? DEFAULT_WEBSITE_COPY.cta : undefined
     ),
-    lastUpdated: rawCopy.lastUpdated ?? raw.lastUpdated ?? '',
-    updatedBy: rawCopy.updatedBy ?? raw.updatedBy ?? '',
+    lastUpdated:
+      rawCopy.lastUpdated ??
+      raw.lastUpdated ??
+      (isUninitializedCmsRecord ? DEFAULT_WEBSITE_COPY.lastUpdated : ''),
+    updatedBy:
+      rawCopy.updatedBy ??
+      raw.updatedBy ??
+      (isUninitializedCmsRecord ? DEFAULT_WEBSITE_COPY.updatedBy : ''),
     version:
       typeof raw.version === 'number'
         ? raw.version

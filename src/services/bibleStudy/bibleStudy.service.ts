@@ -814,6 +814,123 @@ export const bibleStudyService = {
   },
 
   /**
+   * Update an existing Bible study lesson's fields and/or schedule:
+   * PUT /api/bible-study/:id
+   */
+  async updateStudy(
+    id: string,
+    updates: {
+      lessonNumber?: number;
+      title?: string;
+      topic?: string;
+      theme?: string;
+      subTheme?: string;
+      textRef?: string;
+      keyScripture?: string;
+      memoryVerseRef?: string;
+      memoryVerseText?: string;
+      aim?: string;
+      introduction?: string;
+      discussionQuestions?: string[];
+      studyGuide?: string[];
+      conclusion?: string;
+      prayerPoints?: string[];
+      scheduledDate?: string;
+    }
+  ): Promise<BibleStudyItem> {
+    if (!id?.trim()) {
+      throw new Error('Study ID is required.');
+    }
+
+    const cleanPayload: Record<string, any> = {};
+    if (updates.lessonNumber !== undefined && !Number.isNaN(Number(updates.lessonNumber))) {
+      cleanPayload.lessonNumber = Number(updates.lessonNumber);
+    }
+    const topicVal = updates.topic?.trim() || updates.title?.trim();
+    if (topicVal) {
+      cleanPayload.topic = topicVal;
+      cleanPayload.title = updates.title?.trim() || topicVal;
+    }
+    if (updates.theme !== undefined) cleanPayload.theme = updates.theme.trim();
+    if (updates.subTheme !== undefined) cleanPayload.subTheme = updates.subTheme.trim();
+    const refVal = updates.textRef?.trim() ?? updates.keyScripture?.trim();
+    if (refVal !== undefined) {
+      cleanPayload.textRef = refVal;
+      cleanPayload.keyScripture = refVal;
+    }
+    if (updates.memoryVerseRef !== undefined) cleanPayload.memoryVerseRef = updates.memoryVerseRef.trim();
+    if (updates.memoryVerseText !== undefined) cleanPayload.memoryVerseText = updates.memoryVerseText.trim();
+    if (updates.aim !== undefined) cleanPayload.aim = updates.aim.trim();
+    if (updates.introduction !== undefined) cleanPayload.introduction = updates.introduction.trim();
+    if (Array.isArray(updates.discussionQuestions)) {
+      cleanPayload.discussionQuestions = updates.discussionQuestions.map((q) => q.trim()).filter(Boolean);
+    }
+    if (Array.isArray(updates.studyGuide)) {
+      cleanPayload.studyGuide = updates.studyGuide.map((q) => q.trim()).filter(Boolean);
+    }
+    if (updates.conclusion !== undefined) cleanPayload.conclusion = updates.conclusion.trim();
+    if (Array.isArray(updates.prayerPoints)) {
+      cleanPayload.prayerPoints = updates.prayerPoints.map((p) => p.trim()).filter(Boolean);
+    }
+    if (updates.scheduledDate?.trim()) {
+      cleanPayload.scheduledDate = updates.scheduledDate.trim();
+    }
+
+    if (APP_CONFIG.features.useMockServices) {
+      const study = mockBibleStudies.find((s) => s.id === id);
+      if (!study) {
+        throw new Error(`Study with id ${id} not found.`);
+      }
+      if (cleanPayload.lessonNumber !== undefined) study.lessonNumber = cleanPayload.lessonNumber;
+      if (cleanPayload.title) {
+        study.title = cleanPayload.title;
+        study.topic = cleanPayload.topic;
+      }
+      if (cleanPayload.theme !== undefined) {
+        study.theme = cleanPayload.theme;
+        study.annualTheme = cleanPayload.theme;
+      }
+      if (cleanPayload.subTheme !== undefined) study.subTheme = cleanPayload.subTheme;
+      if (cleanPayload.textRef !== undefined) {
+        study.textRef = cleanPayload.textRef;
+        study.keyScripture = cleanPayload.textRef;
+        study.textScriptures = cleanPayload.textRef ? [cleanPayload.textRef] : [];
+      }
+      if (cleanPayload.memoryVerseRef !== undefined || cleanPayload.memoryVerseText !== undefined) {
+        study.memoryVerse = {
+          reference: cleanPayload.memoryVerseRef ?? study.memoryVerse?.reference ?? '',
+          text: cleanPayload.memoryVerseText ?? study.memoryVerse?.text ?? '',
+        };
+      }
+      if (cleanPayload.aim !== undefined) {
+        study.aim = cleanPayload.aim;
+        study.aims = cleanPayload.aim ? [cleanPayload.aim] : [];
+      }
+      if (cleanPayload.introduction !== undefined) study.introduction = cleanPayload.introduction;
+      if (cleanPayload.discussionQuestions) study.discussionQuestions = cleanPayload.discussionQuestions;
+      if (cleanPayload.studyGuide) {
+        study.studyGuide = cleanPayload.studyGuide.map((q: string, idx: number) => ({
+          id: `sg-${idx + 1}`,
+          number: idx + 1,
+          question: q,
+          scriptureRefs: [],
+        }));
+      }
+      if (cleanPayload.conclusion !== undefined) study.conclusion = cleanPayload.conclusion;
+      if (cleanPayload.prayerPoints) study.prayerPoints = cleanPayload.prayerPoints;
+      if (cleanPayload.scheduledDate) {
+        study.scheduledDate = cleanPayload.scheduledDate;
+        study.studyDate = cleanPayload.scheduledDate;
+        study.date = formatStudyDate(cleanPayload.scheduledDate);
+      }
+      return { ...study };
+    }
+
+    const res = await apiClient.put<any>(`/bible-study/${encodeURIComponent(id)}`, cleanPayload);
+    return normalizeBibleStudyItem(res.data?.data || res.data);
+  },
+
+  /**
    * Submit an individual reviewed study:
    * POST /api/bible-study
    */

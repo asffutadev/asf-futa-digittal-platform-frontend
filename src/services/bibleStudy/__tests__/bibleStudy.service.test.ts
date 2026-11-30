@@ -173,6 +173,39 @@ describe('bibleStudyService', () => {
     expect(created.lessonNumber).toBe(5);
   });
 
+  it('updates an existing study via PUT /bible-study/:id in non-mock mode', async () => {
+    APP_CONFIG.features.useMockServices = false;
+    const putSpy = vi.spyOn(apiClient, 'put').mockResolvedValueOnce({
+      success: true,
+      data: {
+        id: 'study-edit-1',
+        lessonNumber: 2,
+        title: 'Updated Study Title',
+        topic: 'Updated Study Title',
+        theme: 'Kingdom Living',
+        textRef: 'Romans 12:1-2',
+        publicationStatus: 'draft',
+      },
+      message: 'Updated',
+    });
+
+    const updated = await bibleStudyService.updateStudy('study-edit-1', {
+      lessonNumber: 2,
+      topic: 'Updated Study Title',
+      theme: 'Kingdom Living',
+      textRef: 'Romans 12:1-2',
+    });
+
+    expect(putSpy).toHaveBeenCalledWith('/bible-study/study-edit-1', expect.objectContaining({
+      lessonNumber: 2,
+      topic: 'Updated Study Title',
+      title: 'Updated Study Title',
+      theme: 'Kingdom Living',
+      textRef: 'Romans 12:1-2',
+    }));
+    expect(updated.title).toBe('Updated Study Title');
+  });
+
   it('manages section and book aliases', async () => {
     const initialAliases = await bibleStudyService.getAliases();
     expect(initialAliases.length).toBeGreaterThan(0);

@@ -13,6 +13,8 @@ import { academicSessionsService } from '../../services/academicSessions/academi
 import { AcademicSession } from '../../types/academicSession';
 import { bibleService } from '../../services/bible/bible.service';
 import { BibleVersion } from '../../types';
+import PushNotificationSettings from '../../components/notifications/PushNotificationSettings';
+import { getStoredTheme, setStoredTheme, ThemePreference } from '../../utils/theme';
 import { 
   Settings, 
   Shield, 
@@ -77,10 +79,20 @@ export const AdminSettings: React.FC = () => {
     return () => { isMounted = false; };
   }, []);
 
-  // Personal Settings State
-  const [themePreference, setThemePreference] = useState<'Light' | 'Dark' | 'System'>('Light');
-  const [emailNotifs, setEmailNotifs] = useState(true);
-  const [pushNotifs, setPushNotifs] = useState(true);
+  // Personal Settings State (persisted browser-side)
+  const [themePreference, setThemePreference] = useState<ThemePreference>(() => getStoredTheme());
+  const [themeStatusMsg, setThemeStatusMsg] = useState<string | null>(null);
+  const { userRoles } = useOutletContext<AdminContextType>();
+
+  const handleThemeChange = (mode: ThemePreference) => {
+    const resolved = setStoredTheme(mode);
+    setThemePreference(mode);
+    setThemeStatusMsg(
+      mode === 'System'
+        ? `Theme set to System (currently ${resolved} mode).`
+        : `Theme updated to ${mode} mode.`
+    );
+  };
 
   // Academic Sessions Management State
   const [sessions, setSessions] = useState<AcademicSession[]>([]);
@@ -387,17 +399,20 @@ export const AdminSettings: React.FC = () => {
             <span>Personal Preferences & Appearance</span>
           </h2>
 
-          <div className="space-y-4 text-xs">
+          <div className="space-y-5 text-xs">
             {/* Theme Preference */}
             <div>
               <label className="font-semibold text-[#18181B] block mb-2">Display Theme Mode</label>
-              <div className="grid grid-cols-3 gap-3 max-w-sm">
+              <div className="grid grid-cols-3 gap-3 max-w-sm" role="radiogroup" aria-label="Display Theme Mode">
                 {(['Light', 'Dark', 'System'] as const).map(mode => (
                   <button
                     key={mode}
                     type="button"
-                    onClick={() => setThemePreference(mode)}
-                    className={`p-3 rounded-xl border text-center transition-all flex flex-col items-center gap-1.5 ${
+                    role="radio"
+                    aria-checked={themePreference === mode}
+                    id={`theme-mode-${mode.toLowerCase()}-btn`}
+                    onClick={() => handleThemeChange(mode)}
+                    className={`p-3 rounded-xl border text-center transition-all flex flex-col items-center gap-1.5 cursor-pointer ${
                       themePreference === mode
                         ? 'border-[#5B0617] bg-[#5B0617]/5 text-[#5B0617] font-bold'
                         : 'border-[#E4E4E7] bg-[#FAF8F5] text-[#52525B] hover:bg-white'
@@ -410,36 +425,40 @@ export const AdminSettings: React.FC = () => {
                   </button>
                 ))}
               </div>
+              {themeStatusMsg && (
+                <p id="theme-status-message" className="mt-2 text-[11px] font-medium text-emerald-700 flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>{themeStatusMsg}</span>
+                </p>
+              )}
+              <p className="mt-1.5 text-[11px] text-[#71717A]">
+                Saved automatically in this browser. System mode follows your device appearance setting.
+              </p>
             </div>
 
-            {/* Notifications */}
-            <div className="space-y-2 pt-3 border-t border-[#E4E4E7]">
-              <label className="font-semibold text-[#18181B] block">Notification Channels</label>
-              <label className="flex items-center gap-3 p-3 rounded-xl bg-[#FAF8F5] border border-[#E4E4E7] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={emailNotifs}
-                  onChange={(e) => setEmailNotifs(e.target.checked)}
-                  className="rounded text-[#5B0617] focus:ring-[#5B0617]"
-                />
-                <div>
-                  <span className="font-bold text-[#18181B] block">Email Notifications</span>
-                  <span className="text-[#52525B]">Receive email alerts for published announcements and assigned duties.</span>
-                </div>
-              </label>
+            {/* Notification Channels */}
+            <div className="space-y-3 pt-4 border-t border-[#E4E4E7]">
+              <div>
+                <label className="font-semibold text-[#18181B] block">Notification Channels</label>
+                <p className="text-[11px] text-[#52525B] mt-0.5">
+                  Manage live browser push delivery for this device.
+                </p>
+              </div>
 
-              <label className="flex items-center gap-3 p-3 rounded-xl bg-[#FAF8F5] border border-[#E4E4E7] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={pushNotifs}
-                  onChange={(e) => setPushNotifs(e.target.checked)}
-                  className="rounded text-[#5B0617] focus:ring-[#5B0617]"
-                />
+              <PushNotificationSettings
+                isAuthenticated={!isMockMode || Boolean(userRoles && userRoles.length > 0)}
+                onStatusToast={(msg) => setThemeStatusMsg(msg)}
+              />
+
+              <div className="p-3 rounded-xl bg-[#FAF8F5] border border-[#E4E4E7] flex items-start gap-2.5 text-xs">
+                <Bell className="w-4 h-4 text-[#52525B] shrink-0 mt-0.5" />
                 <div>
-                  <span className="font-bold text-[#18181B] block">App Push Alerts</span>
-                  <span className="text-[#52525B]">In-app notification badge counters for upcoming fellowship events.</span>
+                  <span className="font-bold text-[#18181B] block">Transactional Account Emails</span>
+                  <span className="text-[#52525B]">
+                    Account verification and password recovery emails are sent automatically when requested. Custom per-user email alert toggles are not configured on the backend.
+                  </span>
                 </div>
-              </label>
+              </div>
             </div>
           </div>
         </div>

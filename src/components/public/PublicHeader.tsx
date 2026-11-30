@@ -156,7 +156,7 @@ export default function PublicHeader() {
           <Link 
             to="/portal" 
             id="public-desktop-portal-link"
-            className="inline-flex items-center justify-center bg-[#18181B] text-white font-body-md font-semibold h-[44px] min-h-[44px] px-6 rounded-xl hover:bg-[#27272A] transition-colors shadow-sm focus-visible:outline-2 focus-visible:outline-[#5B0617]"
+            className="inline-flex items-center justify-center bg-[#18181B] text-white font-body-md font-semibold h-[44px] min-h-[44px] px-6 rounded-[4px] hover:bg-[#27272A] transition-colors shadow-xs focus-visible:outline-2 focus-visible:outline-[#5B0617]"
           >
             Member App
           </Link>
@@ -179,14 +179,15 @@ export default function PublicHeader() {
                 id={`public-mobile-nav-${item.id}`}
                 type="button" 
                 aria-current={isActive ? 'true' : undefined}
-                className={`min-h-[44px] py-2 font-display-reading text-2xl sm:text-3xl border-b border-stone-100 text-left cursor-pointer transition-colors flex items-center focus-visible:outline-2 focus-visible:outline-[#5B0617] rounded-md ${
+                className={`min-h-[44px] py-2 font-display-reading text-2xl sm:text-3xl border-b border-stone-100 text-left cursor-pointer transition-colors flex items-center gap-3 focus-visible:outline-2 focus-visible:outline-[#5B0617] rounded-[2px] ${
                   isActive 
-                    ? 'text-[#5B0617] font-bold pl-2 border-l-4 border-[#5B0617]' 
+                    ? 'text-[#5B0617] font-bold' 
                     : 'text-[#18181B] hover:text-[#5B0617]'
                 }`} 
                 onClick={(e) => scrollToSection(e, item.id)}
               >
-                {item.label}
+                {isActive && <span className="h-px w-5 bg-[#B99A68] shrink-0" aria-hidden="true" />}
+                <span>{item.label}</span>
               </button>
             );
           })}
@@ -196,7 +197,7 @@ export default function PublicHeader() {
             to="/portal" 
             id="public-mobile-portal-link"
             onClick={() => setIsMenuOpen(false)}
-            className="w-full inline-flex items-center justify-center bg-[#5B0617] text-white font-body-md font-semibold h-[52px] min-h-[48px] px-6 rounded-xl hover:bg-[#7A1F2B] transition-colors shadow-sm focus-visible:outline-2 focus-visible:outline-[#5B0617]"
+            className="w-full inline-flex items-center justify-center bg-[#5B0617] text-white font-body-md font-semibold h-[52px] min-h-[48px] px-6 rounded-[4px] hover:bg-[#430411] transition-colors shadow-xs focus-visible:outline-2 focus-visible:outline-[#5B0617]"
           >
             Open Member App
           </Link>

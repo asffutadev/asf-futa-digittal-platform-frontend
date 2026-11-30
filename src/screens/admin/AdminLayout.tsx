@@ -245,37 +245,35 @@ export const AdminLayout: React.FC = () => {
 
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
 
-  // Local storage persisted Admin Content Store (never seed mock content in live mode)
+  // Local storage persisted Admin Content Store (never seed mock content or read mock storage in live mode)
   const [contentItems, setContentItems] = useState<AdminContentItem[]>(() => {
+    if (!APP_CONFIG.features.useMockServices) {
+      return [];
+    }
     try {
       const saved = localStorage.getItem('asf_admin_content');
       if (saved) {
         return sanitizeListWithIds(JSON.parse(saved), 'admin-item');
       }
-      return APP_CONFIG.features.useMockServices
-        ? sanitizeListWithIds(initialAdminContent, 'admin-item')
-        : [];
+      return sanitizeListWithIds(initialAdminContent, 'admin-item');
     } catch {
-      return APP_CONFIG.features.useMockServices
-        ? sanitizeListWithIds(initialAdminContent, 'admin-item')
-        : [];
+      return sanitizeListWithIds(initialAdminContent, 'admin-item');
     }
   });
 
-  // Local storage persisted Admin Members Store (never seed mock members in live mode)
+  // Local storage persisted Admin Members Store (never seed mock members or read mock storage in live mode)
   const [members, setMembers] = useState<AdminMember[]>(() => {
+    if (!APP_CONFIG.features.useMockServices) {
+      return [];
+    }
     try {
       const saved = localStorage.getItem('asf_admin_members');
       if (saved) {
         return sanitizeListWithIds(JSON.parse(saved), 'user');
       }
-      return APP_CONFIG.features.useMockServices
-        ? sanitizeListWithIds(initialAdminMembers, 'user')
-        : [];
+      return sanitizeListWithIds(initialAdminMembers, 'user');
     } catch {
-      return APP_CONFIG.features.useMockServices
-        ? sanitizeListWithIds(initialAdminMembers, 'user')
-        : [];
+      return sanitizeListWithIds(initialAdminMembers, 'user');
     }
   });
 

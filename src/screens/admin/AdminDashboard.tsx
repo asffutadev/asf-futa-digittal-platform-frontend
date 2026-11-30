@@ -11,6 +11,7 @@ import { AdminFSCoordinatorDashboard } from './AdminFSCoordinatorDashboard';
 import { AdminPublicityDashboard } from './AdminPublicityDashboard';
 import { AdminBibleStudyDashboard } from './AdminBibleStudyDashboard';
 import { AdminPresidentDashboard } from './AdminPresidentDashboard';
+import { APP_CONFIG } from '../../config/app.config';
 import { 
   BookOpen, 
   FileText, 
@@ -519,16 +520,18 @@ export const AdminDashboard: React.FC = () => {
             </div>
           </div>
 
-          {/* Active Annual Theme Card */}
+          {/* Fellowship Identity / Theme Card */}
           <div className="bg-[#5B0617] text-white p-5 rounded-2xl shadow-sm space-y-3 relative overflow-hidden">
             <div className="flex items-center gap-2">
               <BookOpen className="w-4 h-4 text-amber-300 shrink-0" />
               <span className="text-xs font-bold uppercase tracking-wider text-amber-300">
-                ACTIVE FELLOWSHIP THEME
+                {APP_CONFIG.features.useMockServices ? 'ACTIVE FELLOWSHIP THEME' : 'ASF FUTA PORTAL'}
               </span>
             </div>
             <p className="font-serif font-bold text-base leading-snug text-white">
-              "The Reign of God: Marriage And Christian Lifestyle"
+              {APP_CONFIG.features.useMockServices
+                ? '"The Reign of God: Marriage And Christian Lifestyle"'
+                : "Anglican Students' Fellowship, FUTA"}
             </p>
             <p className="text-xs text-white/80 leading-relaxed">
               Anglican Students' Fellowship Platform Management • Executive Council Operations.

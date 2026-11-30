@@ -30,29 +30,26 @@ export const ImageWithFallback: React.FC<ImageWithFallbackProps> = ({
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [displaySrc, setDisplaySrc] = useState<string>('');
+  const [hasTriedFallback, setHasTriedFallback] = useState(false);
   const containerId = useId();
 
   useEffect(() => {
     let isMounted = true;
     setError(false);
     setLoading(true);
+    setHasTriedFallback(false);
 
-    if (!src) {
-      setLoading(false);
-      setDisplaySrc('');
-      setError(true);
-      return;
-    }
-
-    const resolvedInitialSrc = MEDIA_CONFIG.getMediaUrl(
-      src, 
-      fallbackType as 'eventHero' | 'bibleStudy' | 'worship' | 'userAvatar' | 'announcementBanner',
-      preset
-    );
+    const targetSrc = src && src.trim() !== ''
+      ? MEDIA_CONFIG.getMediaUrl(
+          src, 
+          fallbackType as 'eventHero' | 'bibleStudy' | 'worship' | 'userAvatar' | 'announcementBanner',
+          preset
+        )
+      : MEDIA_CONFIG.placeholders[fallbackType] || MEDIA_CONFIG.placeholders.eventHero;
 
     async function loadOfflineFirst() {
       // 1. Try to find local cached image
-      const cached = await imageCacheService.getCachedImage(resolvedInitialSrc);
+      const cached = await imageCacheService.getCachedImage(targetSrc);
       
       if (!isMounted) return;
 
@@ -63,7 +60,7 @@ export const ImageWithFallback: React.FC<ImageWithFallbackProps> = ({
         // If online, check for updated remote content and refresh local cached version
         if (imageCacheService.isOnline()) {
           try {
-            const fresh = await imageCacheService.cacheImage(resolvedInitialSrc);
+            const fresh = await imageCacheService.cacheImage(targetSrc);
             if (fresh && fresh !== cached && isMounted) {
               setDisplaySrc(fresh);
             }
@@ -75,24 +72,24 @@ export const ImageWithFallback: React.FC<ImageWithFallbackProps> = ({
         // 2. Try to fetch remote image and cache if online
         if (imageCacheService.isOnline()) {
           try {
-            const fresh = await imageCacheService.cacheImage(resolvedInitialSrc);
+            const fresh = await imageCacheService.cacheImage(targetSrc);
             if (!isMounted) return;
             if (fresh) {
               setDisplaySrc(fresh);
               setLoading(false);
             } else {
               // Fetch failed, try raw remote source directly
-              setDisplaySrc(resolvedInitialSrc);
+              setDisplaySrc(targetSrc);
             }
           } catch (e) {
             if (isMounted) {
-              setDisplaySrc(resolvedInitialSrc);
+              setDisplaySrc(targetSrc);
             }
           }
         } else {
-          // Offline and uncached - render fallback placeholder
+          // Offline and uncached - render fallback placeholder or target source
           if (isMounted) {
-            setError(true);
+            setDisplaySrc(targetSrc);
             setLoading(false);
           }
         }
@@ -103,7 +100,7 @@ export const ImageWithFallback: React.FC<ImageWithFallbackProps> = ({
 
     // Monitor online network changes to trigger sync
     const unsubscribe = imageCacheService.onConnectivityChange((online) => {
-      if (online && !displaySrc && src) {
+      if (online && !displaySrc && targetSrc) {
         loadOfflineFirst();
       }
     });
@@ -119,7 +116,16 @@ export const ImageWithFallback: React.FC<ImageWithFallbackProps> = ({
   };
 
   const handleError = () => {
-    // If the image fails to load, mark error to display fallback
+    if (!hasTriedFallback) {
+      setHasTriedFallback(true);
+      const fallbackUrl = MEDIA_CONFIG.placeholders[fallbackType] || MEDIA_CONFIG.placeholders.eventHero;
+      if (displaySrc !== fallbackUrl) {
+        setDisplaySrc(fallbackUrl);
+        setLoading(true);
+        return;
+      }
+    }
+    // If fallback also fails, mark error
     setError(true);
     setLoading(false);
   };

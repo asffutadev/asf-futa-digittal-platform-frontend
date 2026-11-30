@@ -734,11 +734,14 @@ class PushNotificationsService {
       applicationServerKey = urlBase64ToUint8Array(publicKey);
     } catch (err) {
       const info = extractErrorInfo(err);
-      if (info.statusCode === 503 || info.code === 'VAPID_NOT_CONFIGURED') {
+      if (info.statusCode === 503 || info.statusCode === 404 || info.code === 'VAPID_NOT_CONFIGURED') {
         return {
           status: 'vapid_unavailable',
-          errorCode: 'VAPID_NOT_CONFIGURED',
-          errorMessage: info.message,
+          errorCode: info.statusCode === 404 ? 'PUSH_ENDPOINTS_UNAVAILABLE' : 'VAPID_NOT_CONFIGURED',
+          errorMessage:
+            info.statusCode === 404
+              ? 'Browser push endpoints are not available on the server yet.'
+              : info.message,
         };
       }
       if (info.statusCode === 401 || info.code === 'UNAUTHENTICATED') {

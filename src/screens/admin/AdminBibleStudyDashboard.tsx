@@ -4,14 +4,13 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useOutletContext } from 'react-router-dom';
+import { AdminContextType } from './AdminLayout';
 import { 
   BookOpen, 
   Plus, 
-  Users, 
   CheckCircle2, 
   ExternalLink,
-  ChevronRight,
   Settings,
   Sparkles,
   Calendar,
@@ -20,7 +19,10 @@ import {
   AlertCircle,
   Loader2,
   Trash2,
-  Globe
+  Globe,
+  ArrowLeft,
+  Edit3,
+  X
 } from 'lucide-react';
 import { 
   bibleStudyService, 
@@ -42,6 +44,8 @@ import BibleReferenceOverlay from '../../components/BibleReferenceOverlay';
 
 export const AdminBibleStudyDashboard: React.FC = () => {
   const navigate = useNavigate();
+  const outletContext = useOutletContext<AdminContextType | null>();
+  const activeRole = outletContext?.activeRole || 'Publicity Coordinator';
   const [studies, setStudies] = useState<BibleStudyItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [showAliasManager, setShowAliasManager] = useState(false);
@@ -83,6 +87,38 @@ export const AdminBibleStudyDashboard: React.FC = () => {
   const [isRescheduling, setIsRescheduling] = useState(false);
   const [rescheduleError, setRescheduleError] = useState<string | null>(null);
 
+  // Edit Existing Study Modal State
+  const [editingStudy, setEditingStudy] = useState<BibleStudyItem | null>(null);
+  const [editForm, setEditForm] = useState<{
+    lessonNumber: number;
+    topic: string;
+    theme: string;
+    textRef: string;
+    memoryVerseRef: string;
+    memoryVerseText: string;
+    aim: string;
+    introduction: string;
+    questionsText: string;
+    conclusion: string;
+    prayerPointsText: string;
+    scheduledDate: string;
+  }>({
+    lessonNumber: 1,
+    topic: '',
+    theme: '',
+    textRef: '',
+    memoryVerseRef: '',
+    memoryVerseText: '',
+    aim: '',
+    introduction: '',
+    questionsText: '',
+    conclusion: '',
+    prayerPointsText: '',
+    scheduledDate: ''
+  });
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+
   // Publishing State
   const [publishingId, setPublishingId] = useState<string | null>(null);
 
@@ -119,7 +155,7 @@ export const AdminBibleStudyDashboard: React.FC = () => {
     
     // Extract first non-empty theme as default series theme
     const foundTheme = response.studies.find(s => s.extracted.theme || s.extracted.subTheme);
-    setSeriesTheme(foundTheme?.extracted.theme || foundTheme?.extracted.subTheme || 'The Reign of God: Marriage and Christian Lifestyle');
+    setSeriesTheme(foundTheme?.extracted.theme || foundTheme?.extracted.subTheme || '');
     setSeriesStartDate(getUpcomingTuesday());
     setSeriesError(null);
 
@@ -363,6 +399,96 @@ export const AdminBibleStudyDashboard: React.FC = () => {
     }
   };
 
+  const openEditStudyModal = async (study: BibleStudyItem) => {
+    setEditError(null);
+    let source = study;
+    try {
+      const full = await bibleStudyService.getStudyById(study.id);
+      if (full) source = full;
+    } catch {
+      // Fall back to list item if detail fetch is unavailable
+    }
+
+    const questionsList =
+      source.discussionQuestions && source.discussionQuestions.length > 0
+        ? source.discussionQuestions
+        : (source.studyGuide || []).map((q) => q.question).filter(Boolean);
+
+    setEditingStudy(source);
+    setEditForm({
+      lessonNumber: source.lessonNumber || 1,
+      topic: source.title || source.topic || '',
+      theme: source.theme || source.annualTheme || source.subTheme || '',
+      textRef: source.keyScripture || source.textRef || '',
+      memoryVerseRef: source.memoryVerse?.reference || '',
+      memoryVerseText: source.memoryVerse?.text || '',
+      aim: source.aim || source.aims?.[0] || '',
+      introduction: source.introduction || '',
+      questionsText: questionsList.join('\n'),
+      conclusion: source.conclusion || '',
+      prayerPointsText: (source.prayerPoints || []).join('\n'),
+      scheduledDate: source.scheduledDate || '',
+    });
+  };
+
+  const handleEditStudySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingStudy) return;
+    setEditError(null);
+
+    if (!editForm.topic.trim()) {
+      setEditError('Lesson topic/title is required.');
+      return;
+    }
+    if (!editForm.textRef.trim()) {
+      setEditError('Key scripture reference is required.');
+      return;
+    }
+    if (editForm.scheduledDate.trim() && !isDateTuesday(editForm.scheduledDate.trim())) {
+      setEditError('Scheduled date must fall on a Tuesday.');
+      return;
+    }
+
+    const parsedQuestions = editForm.questionsText
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean);
+    const parsedPrayers = editForm.prayerPointsText
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean);
+
+    setIsSavingEdit(true);
+    try {
+      const updated = await bibleStudyService.updateStudy(editingStudy.id, {
+        lessonNumber: Number(editForm.lessonNumber) || 1,
+        topic: editForm.topic.trim(),
+        title: editForm.topic.trim(),
+        theme: editForm.theme.trim(),
+        textRef: editForm.textRef.trim(),
+        memoryVerseRef: editForm.memoryVerseRef.trim(),
+        memoryVerseText: editForm.memoryVerseText.trim(),
+        aim: editForm.aim.trim(),
+        introduction: editForm.introduction.trim(),
+        discussionQuestions: parsedQuestions,
+        studyGuide: parsedQuestions,
+        conclusion: editForm.conclusion.trim(),
+        prayerPoints: parsedPrayers,
+        ...(editForm.scheduledDate.trim() ? { scheduledDate: editForm.scheduledDate.trim() } : {}),
+      });
+      setStudies((prev) =>
+        prev.map((s) => (s.id === editingStudy.id ? { ...s, ...updated } : s))
+      );
+      triggerToast(`Updated Lesson ${updated.lessonNumber}: "${updated.title || updated.topic}"`);
+      setEditingStudy(null);
+      await loadOutlines();
+    } catch (err: any) {
+      setEditError(err?.message || 'Failed to update Bible study lesson.');
+    } finally {
+      setIsSavingEdit(false);
+    }
+  };
+
   const handleOpenPassage = (ref: DetectedScriptureReference) => {
     setActiveOverlayRef(ref.raw);
     setActiveOverlayObj(ref);
@@ -382,17 +508,28 @@ export const AdminBibleStudyDashboard: React.FC = () => {
       {/* Header Banner */}
       <section className="bg-white rounded-2xl border border-[#E4E4E7] p-5 sm:p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-widest bg-blue-900 text-white rounded">
+          <div className="flex flex-wrap items-center gap-2 mb-1.5">
+            <button
+              type="button"
+              onClick={() => navigate('/admin/dashboard')}
+              className="inline-flex items-center gap-1 text-xs font-bold text-[#5B0617] hover:underline mr-1 cursor-pointer"
+              id="bs-back-to-dashboard-btn"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Dashboard</span>
+            </button>
+            <span className="px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-widest bg-[#5B0617] text-white rounded">
               BIBLE STUDY WORKSPACE
             </span>
-            <span className="text-xs text-[#52525B] font-medium">• Curriculum & Outlines Desk</span>
+            <span className="text-xs text-[#52525B] font-medium">
+              • {activeRole === 'Publicity Coordinator' ? 'Publicity & Curriculum Desk' : 'Curriculum & Outlines Desk'}
+            </span>
           </div>
           <h1 className="text-xl sm:text-2xl font-serif font-bold text-[#18181B] tracking-tight">
-            Welcome, Bible Study Coordinator
+            Bible Study Outlines &amp; Curriculum
           </h1>
           <p className="text-xs sm:text-sm text-[#52525B] mt-1 max-w-2xl">
-            Role-scoped workspace for Anglican Students' Fellowship Bible Study Ministry. Create entire curriculum series, upload multi-study syllabus PDFs, review extracted lessons, and manage weekly scheduled studies.
+            Upload syllabus PDFs, create curriculum series, edit extracted or published lessons, and schedule weekly Tuesday Bible studies.
           </p>
         </div>
 
@@ -582,38 +719,31 @@ export const AdminBibleStudyDashboard: React.FC = () => {
       )}
 
       {/* Metrics Row */}
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
         <div className="bg-white p-4 rounded-xl border border-[#E4E4E7] shadow-xs">
           <span className="text-[10px] font-bold uppercase text-[#52525B] block mb-1">Total Study Outlines</span>
           <div className="text-2xl font-bold text-[#18181B]">
             {isLoading ? '...' : studies.length}
           </div>
-          <span className="text-[11px] text-emerald-700 font-medium">Authoritative curriculum items</span>
+          <span className="text-[11px] text-emerald-700 font-medium">Database curriculum items</span>
         </div>
 
         <div className="bg-white p-4 rounded-xl border border-[#E4E4E7] shadow-xs">
           <span className="text-[10px] font-bold uppercase text-[#52525B] block mb-1">Study Categories</span>
           <div className="text-2xl font-bold text-blue-900">
-            {isLoading ? '...' : Array.from(new Set(studies.map(s => s.subTheme || s.theme))).length}
+            {isLoading ? '...' : Array.from(new Set(studies.map(s => s.subTheme || s.theme).filter(Boolean))).length}
           </div>
           <span className="text-[11px] text-[#52525B] font-medium">Distinct series & themes</span>
-        </div>
-
-        <div className="bg-white p-4 rounded-xl border border-[#E4E4E7] shadow-xs col-span-2 md:col-span-1">
-          <span className="text-[10px] font-bold uppercase text-[#52525B] block mb-1">Cell Facilitators</span>
-          <div className="text-2xl font-bold text-[#5B0617]">Active</div>
-          <span className="text-[11px] text-[#52525B]">Assigned via Member Directory</span>
         </div>
       </div>
 
       {/* Primary Task Cards */}
       <div className="space-y-4">
         <h2 className="text-base font-serif font-bold text-[#18181B]">
-          Bible Study Operations Modules
+          Bible Study Reader Preview
         </h2>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          
+        <div className="grid grid-cols-1 gap-4">
           {/* Module 1: Weekly Study Outlines */}
           <div 
             onClick={() => navigate('/bible-study')}
@@ -640,34 +770,6 @@ export const AdminBibleStudyDashboard: React.FC = () => {
               <ExternalLink className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
             </div>
           </div>
-
-          {/* Module 2: Facilitators Registry */}
-          <div 
-            onClick={() => navigate('/admin/members')}
-            className="group bg-white p-5 rounded-2xl border border-[#E4E4E7] hover:border-[#5B0617] hover:shadow-md transition-all cursor-pointer flex flex-col justify-between"
-          >
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-900 flex items-center justify-center font-bold">
-                  <Users className="w-5 h-5" />
-                </div>
-                <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-emerald-100 text-emerald-900">
-                  FACILITATORS
-                </span>
-              </div>
-              <h3 className="font-serif font-bold text-base text-[#18181B] group-hover:text-[#5B0617] transition-colors">
-                Discussion Facilitators & Member Directory
-              </h3>
-              <p className="text-xs text-[#52525B]">
-                Assign appointed cell leaders and study facilitators across chapter subgroups and hostel fellowships.
-              </p>
-            </div>
-            <div className="mt-4 pt-3 border-t border-[#E4E4E7] flex items-center justify-between text-xs font-bold text-[#5B0617]">
-              <span>View Roster & Directory</span>
-              <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-            </div>
-          </div>
-
         </div>
       </div>
 
@@ -736,11 +838,11 @@ export const AdminBibleStudyDashboard: React.FC = () => {
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
                     {/* Publish Button for Drafts */}
                     {isDraft && (
                       <button
-                        onClick={() => handlePublishStudy(item.id, item.title || item.topic)}
+                        onClick={() => handlePublishStudy(item.id, item.title || item.topic || 'Lesson')}
                         disabled={publishingId === item.id}
                         className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                         title="Publish this lesson to members"
@@ -748,6 +850,16 @@ export const AdminBibleStudyDashboard: React.FC = () => {
                         {publishingId === item.id ? 'Publishing...' : 'Publish'}
                       </button>
                     )}
+
+                    {/* Edit Study Button */}
+                    <button
+                      onClick={() => openEditStudyModal(item)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-[#E4E4E7] hover:border-[#5B0617] hover:text-[#5B0617] text-xs font-semibold text-[#18181B] cursor-pointer"
+                      id={`bs-edit-study-btn-${item.id}`}
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      <span>Edit</span>
+                    </button>
 
                     {/* Reschedule Button */}
                     <button
@@ -844,6 +956,190 @@ export const AdminBibleStudyDashboard: React.FC = () => {
         </div>
       )}
 
+      {/* EDIT BIBLE STUDY MODAL */}
+      {editingStudy && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl border border-[#E4E4E7] shadow-xl max-w-2xl w-full p-6 space-y-5 my-8 max-h-[90vh] overflow-y-auto" id="bs-edit-study-modal">
+            <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
+              <div>
+                <h3 className="font-serif font-bold text-lg text-[#18181B]">
+                  Edit Bible Study Lesson
+                </h3>
+                <p className="text-xs text-[#52525B]">
+                  Update lesson outline fields and save directly to the Bible Study library.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingStudy(null)}
+                aria-label="Close edit Bible study modal"
+                className="p-1.5 rounded-lg text-[#52525B] hover:text-[#18181B] hover:bg-[#FAF8F5] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleEditStudySubmit} className="space-y-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block font-bold text-[#18181B] mb-1">Lesson Topic / Title *</label>
+                  <input
+                    type="text"
+                    required
+                    value={editForm.topic}
+                    onChange={(e) => setEditForm((prev) => ({ ...prev, topic: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7] focus:outline-none focus:border-[#5B0617] font-medium"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-[#18181B] mb-1">Lesson Number</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={editForm.lessonNumber}
+                    onChange={(e) => setEditForm((prev) => ({ ...prev, lessonNumber: Number(e.target.value) || 1 }))}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7] focus:outline-none focus:border-[#5B0617] font-medium"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-[#18181B] mb-1">Series / Theme</label>
+                  <input
+                    type="text"
+                    value={editForm.theme}
+                    onChange={(e) => setEditForm((prev) => ({ ...prev, theme: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7] focus:outline-none focus:border-[#5B0617]"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-[#18181B] mb-1">Key Scripture Reference *</label>
+                  <input
+                    type="text"
+                    required
+                    value={editForm.textRef}
+                    onChange={(e) => setEditForm((prev) => ({ ...prev, textRef: e.target.value }))}
+                    placeholder="e.g. Genesis 2:18-24"
+                    className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7] focus:outline-none focus:border-[#5B0617]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-[#18181B] mb-1">Memory Verse Reference</label>
+                  <input
+                    type="text"
+                    value={editForm.memoryVerseRef}
+                    onChange={(e) => setEditForm((prev) => ({ ...prev, memoryVerseRef: e.target.value }))}
+                    placeholder="e.g. Amos 3:3"
+                    className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7] focus:outline-none focus:border-[#5B0617]"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-[#18181B] mb-1">Scheduled Date (Tuesday)</label>
+                  <input
+                    type="date"
+                    value={editForm.scheduledDate}
+                    onChange={(e) => setEditForm((prev) => ({ ...prev, scheduledDate: e.target.value }))}
+                    className={`w-full px-3 py-2 rounded-xl border ${
+                      !editForm.scheduledDate || isDateTuesday(editForm.scheduledDate)
+                        ? 'border-[#E4E4E7]'
+                        : 'border-amber-400 bg-amber-50'
+                    }`}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-[#18181B] mb-1">Memory Verse Text</label>
+                <input
+                  type="text"
+                  value={editForm.memoryVerseText}
+                  onChange={(e) => setEditForm((prev) => ({ ...prev, memoryVerseText: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7] focus:outline-none focus:border-[#5B0617]"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-[#18181B] mb-1">Lesson Aim</label>
+                <input
+                  type="text"
+                  value={editForm.aim}
+                  onChange={(e) => setEditForm((prev) => ({ ...prev, aim: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7] focus:outline-none focus:border-[#5B0617]"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-[#18181B] mb-1">Introduction</label>
+                <textarea
+                  rows={3}
+                  value={editForm.introduction}
+                  onChange={(e) => setEditForm((prev) => ({ ...prev, introduction: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7] focus:outline-none focus:border-[#5B0617]"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-[#18181B] mb-1">Discussion Questions (one per line)</label>
+                <textarea
+                  rows={3}
+                  value={editForm.questionsText}
+                  onChange={(e) => setEditForm((prev) => ({ ...prev, questionsText: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7] focus:outline-none focus:border-[#5B0617]"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-[#18181B] mb-1">Conclusion</label>
+                <textarea
+                  rows={2}
+                  value={editForm.conclusion}
+                  onChange={(e) => setEditForm((prev) => ({ ...prev, conclusion: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7] focus:outline-none focus:border-[#5B0617]"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-[#18181B] mb-1">Prayer Points (one per line)</label>
+                <textarea
+                  rows={2}
+                  value={editForm.prayerPointsText}
+                  onChange={(e) => setEditForm((prev) => ({ ...prev, prayerPointsText: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7] focus:outline-none focus:border-[#5B0617]"
+                />
+              </div>
+
+              {editError && (
+                <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700">
+                  {editError}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E4E4E7]">
+                <button
+                  type="button"
+                  onClick={() => setEditingStudy(null)}
+                  className="px-4 py-2 rounded-xl border border-[#E4E4E7] bg-white hover:bg-[#FAF8F5] font-bold text-[#18181B] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingEdit}
+                  className="px-5 py-2 rounded-xl bg-[#5B0617] hover:bg-[#7A1F2B] text-white font-bold cursor-pointer disabled:opacity-50"
+                  id="bs-save-edit-study-btn"
+                >
+                  {isSavingEdit ? 'Saving Changes...' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* CREATE MANUAL SERIES MODAL */}
       {showNewSeriesModal && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
@@ -851,18 +1147,19 @@ export const AdminBibleStudyDashboard: React.FC = () => {
             <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
               <div>
                 <h3 className="font-serif font-bold text-lg text-[#18181B]">
-                  Create Bible Study Series
+                  Create Bible Study Series (Manual)
                 </h3>
                 <p className="text-xs text-[#52525B]">
-                  Prepares an entire curriculum series with scheduled draft lessons via <code className="bg-zinc-100 px-1 py-0.5 rounded font-mono">POST /api/bible-study/series</code>.
+                  Manually create and schedule a multi-week Tuesday curriculum series without uploading a syllabus PDF.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowNewSeriesModal(false)}
-                className="text-xs text-[#52525B] hover:text-[#18181B] font-bold cursor-pointer"
+                aria-label="Close create series modal"
+                className="p-1.5 rounded-lg text-[#52525B] hover:text-[#18181B] hover:bg-[#FAF8F5] cursor-pointer"
               >
-                ✕
+                <X className="w-4 h-4" />
               </button>
             </div>
             

@@ -7,6 +7,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, useOutletContext } from 'react-router-dom';
 import { AdminContextType } from './AdminLayout';
 import { AdminContentItem, ContentStatus, ContentType } from '../../types/adminTypes';
+import { APP_CONFIG } from '../../config/app.config';
 import {
   announcementsService,
   isMemberTargetedAnnouncement,
@@ -24,7 +25,6 @@ import {
   Quote, 
   Check, 
   FileCheck,
-  ImageIcon,
   Link,
   ChevronDown,
   AlertCircle,
@@ -79,8 +79,12 @@ export const AdminContentEditor: React.FC = () => {
   const [savedMemberTargetedFlag, setSavedMemberTargetedFlag] = useState<boolean>(false);
   const [audienceTouched, setAudienceTouched] = useState<boolean>(false);
   const [subTheme, setSubTheme] = useState('');
-  const [annualTheme, setAnnualTheme] = useState('The Reign of God: Marriage And Christian Lifestyle');
-  const [author, setAuthor] = useState(activeRole === 'Publicity Coordinator' ? 'Publicity Coordinator' : 'Brother Samuel Adebayo');
+  const [annualTheme, setAnnualTheme] = useState(
+    APP_CONFIG.features.useMockServices ? 'The Reign of God: Marriage And Christian Lifestyle' : ''
+  );
+  const [author, setAuthor] = useState(
+    activeRole === 'Publicity Coordinator' ? 'Publicity Coordinator' : activeRole
+  );
   const [status, setStatus] = useState<ContentStatus>('Draft');
   const [lessonNumber, setLessonNumber] = useState<number>(1);
   const [keyScripture, setKeyScripture] = useState('');
@@ -134,7 +138,7 @@ export const AdminContentEditor: React.FC = () => {
       setTargetAudience(resolvedAudience);
       setIsPublic(existingMemberTargeted ? false : Boolean(existing.isPublic));
       setSubTheme(existing.subTheme || '');
-      setAnnualTheme(existing.annualTheme || 'The Reign of God: Marriage And Christian Lifestyle');
+      setAnnualTheme(existing.annualTheme || '');
       setAuthor(existing.author || '');
       setStatus(existing.status);
       setLessonNumber(existing.lessonNumber || 1);
@@ -350,7 +354,7 @@ export const AdminContentEditor: React.FC = () => {
             });
           } else {
             const addedId = addContent(payload);
-            savedRecordId = addedId || savedRecordId;
+            savedRecordId = APP_CONFIG.features.useMockServices ? (addedId || savedRecordId) : (savedRecordId || addedId);
           }
         } else {
           const created = await announcementsService.createAnnouncement({
@@ -364,7 +368,9 @@ export const AdminContentEditor: React.FC = () => {
             ...(isMemberTargeted ? { isMemberTargeted: true } : {}),
           });
           const localId = addContent(payload);
-          savedRecordId = localId || created.id;
+          savedRecordId = APP_CONFIG.features.useMockServices
+            ? (localId || created.id)
+            : (created.id || localId);
         }
 
         setSavingSuccess(true);
@@ -498,21 +504,23 @@ export const AdminContentEditor: React.FC = () => {
         /* ANNOUNCEMENT FORM */
         <div className="space-y-6 bg-white p-6 md:p-8 rounded-2xl border border-[#E4E4E7] shadow-sm">
           
-          {/* Content Type Selector */}
-          <div className="space-y-1">
-            <label htmlFor="content-type-select" className="text-[11px] font-extrabold uppercase tracking-wider text-[#52525B]">Content Type</label>
-            <select
-              id="content-type-select"
-              value={type}
-              onChange={(e) => setType(e.target.value as ContentType)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-[#E4E4E7] text-xs font-medium text-[#18181B] focus:outline-none"
-            >
-              <option value="Announcement">Announcement</option>
-              <option value="Bible Study">Bible Study Outline</option>
-              <option value="Event">Event Program</option>
-              <option value="FS Material">FS Material</option>
-            </select>
-          </div>
+          {/* Content Type Selector (Publicity Announcements workspace only manages Announcements) */}
+          {activeRole !== 'Publicity Coordinator' && (
+            <div className="space-y-1">
+              <label htmlFor="content-type-select" className="text-[11px] font-extrabold uppercase tracking-wider text-[#52525B]">Content Type</label>
+              <select
+                id="content-type-select"
+                value={type}
+                onChange={(e) => setType(e.target.value as ContentType)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-[#E4E4E7] text-xs font-medium text-[#18181B] focus:outline-none"
+              >
+                <option value="Announcement">Announcement</option>
+                <option value="Bible Study">Bible Study Outline</option>
+                <option value="Event">Event Program</option>
+                <option value="FS Material">FS Material</option>
+              </select>
+            </div>
+          )}
 
           {/* Title Input */}
           <div className="space-y-1">
@@ -672,18 +680,6 @@ export const AdminContentEditor: React.FC = () => {
                 </span>
               </div>
             )}
-          </div>
-
-          {/* Cover Image Drag & Drop Simulation */}
-          <div className="space-y-1">
-            <label className="text-[11px] font-extrabold uppercase tracking-wider text-[#52525B]">Cover Image</label>
-            <div className="border-2 border-dashed border-[#E4E4E7] hover:border-[#5B0617] rounded-2xl p-6 flex flex-col items-center justify-center text-center bg-[#FAF8F5] cursor-pointer group transition-colors">
-              <div className="w-12 h-12 rounded-full bg-[#FFDADA] flex items-center justify-center text-[#5B0617] mb-2 group-hover:scale-105 transition-transform">
-                <ImageIcon className="w-6 h-6" />
-              </div>
-              <p className="text-xs font-bold text-[#18181B]">Click to upload an announcement banner</p>
-              <p className="text-[11px] text-[#52525B]">or drag and drop. Recommended ratio 16:9.</p>
-            </div>
           </div>
 
           {/* Body Content */}

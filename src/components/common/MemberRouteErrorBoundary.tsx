@@ -6,6 +6,8 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { AlertCircle, RotateCcw, Home, WifiOff } from 'lucide-react';
 
+import { isDynamicImportError } from '../../utils/lazyWithRetry';
+
 interface Props {
   children: ReactNode;
   fallbackTitle?: string;
@@ -34,10 +36,21 @@ export class MemberRouteErrorBoundary extends Component<Props, State> {
   }
 
   private handleRetry = () => {
-    this.setState({ hasError: false, error: null });
+    const isChunk = isDynamicImportError(this.state.error);
     if (this.props.onReset) {
+      this.setState({ hasError: false, error: null });
       this.props.onReset();
+      return;
     }
+    if (isChunk && typeof window !== 'undefined') {
+      try {
+        window.location.reload();
+        return;
+      } catch {
+        // Fall through to state reset if reload is unavailable
+      }
+    }
+    this.setState({ hasError: false, error: null });
   };
 
   private handleGoHome = () => {
@@ -46,10 +59,7 @@ export class MemberRouteErrorBoundary extends Component<Props, State> {
 
   public override render() {
     if (this.state.hasError) {
-      const isChunkError =
-        this.state.error?.message?.toLowerCase().includes('chunk') ||
-        this.state.error?.message?.toLowerCase().includes('dynamically imported module') ||
-        this.state.error?.name === 'ChunkLoadError';
+      const isChunkError = isDynamicImportError(this.state.error);
 
       return (
         <div
